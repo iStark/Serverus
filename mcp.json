@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "serverus": {
+      "command": "serverus",
+      "args": [
+        "mcp",
+        "--project",
+        "studio"
+      ]
+    }
+  }
+}

@@ -1,0 +1,6 @@
+21443ffa3886f8a60bd9a8185429edc7435ad5ff1971796312d5a2ba9cabafb5  Serverus-Windows-x64.zip
+5a6f7ca187feb61dcbf9a26d9d86376cae34a5e52cb4949cf1a835723e59ca50  Serverus-Linux-x64.tar.gz
+b4e7e732950d18e2bbe92b0d358cc7f33d1458ed5642a0854a5a670c63e35021  Serverus-Linux-arm64.tar.gz
+c1bdbcf7d757cef55fe1da74eee56f523020baae566dbc61c4080c814db5d736  Serverus-macOS-arm64.tar.gz
+1663ee93d567cccb6fcf45e9293cf4d4a269808e12736dcdc571a4d0241dce68  Serverus-macOS-x64.tar.gz
+b3a0a9e730833b5b726ccfc19757961f2b0f323dab1c774efab270a1053d6bf6  Serverus-UI.zip

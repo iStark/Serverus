@@ -1,0 +1,19 @@
+# Serverus UI
+
+The browser client uses plain HTML, CSS and JavaScript. There is no build step. `index.html` loads `i18n.js` and `panel.js`. The client calls the REST API on the same origin. See `assets/base.css` for shared colors, typography, buttons and dialogs. Panel layout lives in `panel.css`.
+
+## Edit locally
+
+Use a separate test profile via `SERVERUS_HOME`. Set `SERVERUS_UI` to the absolute path of this directory before starting Serverus. Change `--green` or edit the markup and refresh the browser. Serve trusted public assets only. UI scripts can read the browser session token.
+
+## Translate
+
+Each UTF-8 file in `lang/` contains the same keys. English (`en.json`) is the default and supplies missing translations. The other files cover Simplified Chinese, Russian, German, French, Polish and Japanese. Use the globe menu or add `?lang=ja` to the URL. The browser remembers the choice per origin.
+
+Add a key to every file, then use `data-i18n` for static text or `L.key` in a template after `serverusI18n.ready` resolves. Keep values as plain text without markup, angle brackets or straight double quotes. Format dates and numbers with the selected locale. Preserve API field names, resource IDs and CLI syntax. The server reads its own copy of these dictionaries at build time. UI overrides affect the browser only.
+
+## Demo
+
+For the simulated panel, set `data-mode="demo"` on the HTML element and load `demo.js` before `panel.js`. The demo keeps sample metadata in browser storage. Uploaded file contents are neither stored nor executed.
+
+The client code is available under the MIT license. See `assets/` for the separate Onest and Lucide licenses.

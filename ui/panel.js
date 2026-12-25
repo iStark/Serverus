@@ -1,0 +1,523 @@
+window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
+  const $ = (s) => document.querySelector(s)
+  const demo = document.documentElement.dataset.mode === 'demo'
+  if (demo) window.demoStrings = L
+  const shell = $('#shell'),
+    modal = $('#modal')
+  const access = new URLSearchParams(location.hash.slice(1)).get('access')
+  if (access && !demo) {
+    sessionStorage.setItem('serverus-access', access)
+    history.replaceState(null, '', location.pathname)
+  }
+  window.addEventListener('hashchange', () => {
+    if (!demo && location.hash.startsWith('#access=')) location.reload()
+  })
+  const onWindows = /Windows/.test(navigator.userAgent)
+  let overview,
+    current = sessionStorage.getItem('serverus-page') || 'home',
+    containers,
+    dockerError = '',
+    busy = false
+  const pages = {
+    home: ['layout-dashboard', L.overview],
+    sites: ['globe', L.sites],
+    docker: ['container', 'Docker'],
+    log: ['history', L.eventLog],
+    api: ['code-xml', L.apiAndMcp],
+    settings: ['sliders-horizontal', L.settings],
+  }
+  const actions = {
+    create: L.created,
+    update: L.updated,
+    start: L.started,
+    stop: L.halted,
+    rollback: L.rolledBack,
+    delete: L.deleted,
+  }
+  const enabled = (k) => !!overview.modules?.[k]
+  const esc = (s) =>
+    String(s ?? '').replace(
+      /[<>"'&]/g,
+      (c) => ({ '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '&': '&amp;' })[c],
+    )
+  const icon = (i) => `<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#${i}"/></svg>`
+  const logo = `<a class="brand" href="${demo ? '../' : './'}"><img src="assets/logo.svg" alt="">Serverus</a>`
+  const btn = (a, t, i, cls = '', name = '') =>
+    `<button type="button" class="btn ${cls}" data-action="${a}" data-name="${esc(name)}">${i ? icon(i) : ''}${t}</button>`
+  const small = (a, t, i, name = '') =>
+    `<button type="button" title="${t}" aria-label="${t}" class="square" data-action="${a}" data-name="${esc(name)}">${icon(i)}</button>`
+  const nav = (key, label) =>
+    `<button type="button" data-action="go" data-name="${key}" class="${key === current ? 'selected' : ''}">${icon(pages[key][0])}${label || pages[key][1]}</button>`
+  const when = (stamp) =>
+    new Date(stamp * 1000).toLocaleString(locale, {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  const size = (n) =>
+    n >= 1048576
+      ? (n / 1048576).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB'
+      : n >= 1024
+        ? Math.ceil(n / 1024) + ' KB'
+        : n + ' B'
+  const status = (on) => `<span class="pill ${on ? 'on' : ''}">${on ? L.running : L.stopped}</span>`
+  const code = (id, text) =>
+    `<div class="snippet"><pre id="${id}">${esc(text)}</pre>${small('copy', L.copy, 'copy', id)}</div>`
+  const project = (n) => overview.projects.find((p) => p.name === n)
+  const canSee = (key) =>
+    ['home', 'sites', 'log'].includes(key) ||
+    (!overview.scope && (key === 'settings' || key === 'api' || enabled(key)))
+  document.documentElement.dataset.theme = localStorage.getItem('serverus-theme') || 'light'
+
+  function notify(text) {
+    document.querySelectorAll('.toast').forEach((t) => t.remove())
+    const el = document.createElement('div')
+    el.className = 'toast'
+    el.role = 'status'
+    el.textContent = text
+    ;(modal.open ? modal : document.body).append(el)
+    setTimeout(() => el.remove(), 3600)
+  }
+  function show(title, contents) {
+    modal.innerHTML =
+      small('close', L.close, 'x').replace('square', 'square close') +
+      `<h2 id="modal-title">${esc(title)}</h2>${contents}<p class="error" role="alert"></p>`
+    if (!modal.open) modal.showModal()
+    modal.scrollTop = 0
+  }
+  function fail(err) {
+    if (modal.open) modal.querySelector('.error').textContent = err.message
+    else notify(err.message)
+  }
+  async function request(path, body, method) {
+    if (demo) return simulate(path, body)
+    const headers = {
+      'X-Serverus-Lang': languageCode,
+      Authorization: 'Bearer ' + (sessionStorage.getItem('serverus-access') || ''),
+    }
+    if (body) headers['Content-Type'] = 'application/json'
+    const res = await fetch('/api/v1/' + path, {
+      method: method || (body ? 'POST' : 'GET'),
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    if (res.status === 401) {
+      sessionStorage.removeItem('serverus-access')
+      modal.close()
+      shell.innerHTML = `<div class="signin box">${logo}${picker}<h1>${L.loginTitle}</h1><p>${L.ownerLink}</p>${code('login', onWindows ? '.\\serverus.exe login' : './serverus login')}<p>${L.requestLink}</p></div>`
+      throw Error(L.linkRequired)
+    }
+    const text = await res.text()
+    let data
+    try {
+      data = JSON.parse(text)
+    } catch {
+      throw Error(text || L.noResponse)
+    }
+    if (!res.ok) throw Error(data.error || L.failed)
+    return data
+  }
+  async function refresh() {
+    overview = await request('overview')
+    if (!Object.hasOwn(pages, current) || !canSee(current)) current = 'home'
+    if (current === 'docker') {
+      containers = null
+      dockerError = ''
+      render()
+      try {
+        containers = await request('containers')
+      } catch (e) {
+        dockerError = e.message
+      }
+    }
+    render()
+  }
+  function siteTable(items) {
+    if (!items.length)
+      return `<div class="empty">${icon('globe')}<h3>${L.firstSite}</h3><p>${L.firstSiteText}</p>${btn('create', L.createSite, 'plus', 'primary')}</div>`
+    return `<div class="site-list">${items
+      .map(
+        (p) => `<div class="row">
+    <button class="identity" data-action="detail" data-name="${esc(p.name)}"><span class="badge">${icon('globe')}</span>
+    <span><b>${esc(p.name)}</b><small>${demo ? L.localSite : esc(p.url)}</small></span></button>
+    ${status(p.running)}<span class="size">${size(p.bytes)}</span><time>${when(p.created)}</time>
+    ${small('detail', L.manageSite + ' ' + esc(p.name), 'chevron-right', p.name)}
+  </div>`,
+      )
+      .join('')}</div>`
+  }
+  function events(count) {
+    const events = overview.events.slice(0, count)
+    return events.length
+      ? events
+          .map(
+            (
+              e,
+            ) => `<div class="event">${icon({ create: 'plus', update: 'upload', start: 'play', stop: 'square', delete: 'trash-2', rollback: 'rotate-ccw' }[e.action])}
+    <span>${actions[e.action]} <b>${esc(e.name)}</b></span><time>${when(e.time)}</time></div>`,
+          )
+          .join('')
+      : `<p class="note">${L.historyEmpty}</p>`
+  }
+  function heading(t, page) {
+    return `<div class="box-title"><h2>${t}</h2>${page ? `<button class="inline" data-action="go" data-name="${page}">${L.all} ${icon('arrow-right')}</button>` : ''}</div>`
+  }
+  function home() {
+    const sites = overview.projects
+    const stats = [
+      [L.siteCount, sites.length, 1],
+      [L.active, sites.filter((p) => p.running).length, 0],
+      [L.siteSize, size(sites.reduce((n, p) => n + p.bytes, 0)), 2],
+    ]
+    return `<div class="stats">${stats.map(([label, value, img]) => `<article><div><span>${label}</span><b>${value}</b></div><img src="assets/solution-${img}.webp" alt=""></article>`).join('')}</div>
+    <div class="box">${heading(L.mySites, 'sites')}${siteTable(sites.slice(0, 5))}</div>
+    <div class="lower ${enabled('mcp') ? '' : 'single'}"><div class="box">${heading(L.recent, 'log')}${events(4)}</div>
+    ${enabled('mcp') ? `<article class="assistant">${icon('sparkles')}<h2>${L.connectAI}</h2><p>${L.connectAIText}</p>${btn('go', L.configure, 'arrow-up-right', 'white', 'api')}</article>` : ''}</div>`
+  }
+  function sitesPage() {
+    return `<div class="box">${heading(L.sites + ' · ' + overview.projects.length)}
+    <label class="search">${icon('search')}<input id="query" type="search" placeholder="${L.searchName}" aria-label="${L.searchSite}"></label>
+    <div id="results">${siteTable(overview.projects)}</div></div>`
+  }
+  function dockerPage() {
+    if (dockerError)
+      return `<div class="box empty">${icon('container')}<h3>${L.dockerOffline}</h3><p>${L.dockerOfflineHelp}</p>${btn('refresh', L.retry, 'refresh-cw')}
+    <details><summary>${L.dockerResponse}</summary><pre>${esc(dockerError)}</pre></details></div>`
+    if (!containers) return `<div class="box note">${L.dockerConnecting}</div>`
+    return `<div class="box">${heading(L.containers)}
+    ${
+      containers.length
+        ? containers
+            .map(
+              (
+                c,
+              ) => `<div class="docker-row"><div><b>${esc(c.name)}</b><small>${esc(c.image)} · ${esc(c.ports || L.noPorts)}</small></div>
+      ${status(c.running)}<div class="tools">${c.running ? small('docker-stop', L.stop, 'square', c.id) : small('docker-start', L.start, 'play', c.id) + small('docker-confirm', L.delete, 'trash-2', c.id)}</div></div>`,
+            )
+            .join('')
+        : `<p class="note">${L.noContainers}</p>`
+    }
+    </div><p class="muted">${L.containerScope}</p>`
+  }
+  function apiPage() {
+    const mcpBlock = `<div class="box article"><h2>${L.assistantSetup}</h2>
+    <p>${L.assistantSetupText}</p>
+    <label>${L.projectName}<input id="mcp-name" value="${esc(overview.projects[0]?.name || 'studio')}" required maxlength="48"></label>
+    <label class="check"><input type="checkbox" id="allow">${L.allowUpdate}</label>
+    ${code('config', '')}
+    <p>${L.toolHelp}</p></div>`
+    return (
+      (enabled('mcp') ? mcpBlock : '') +
+      `<div class="box article"><h2>${L.cli}</h2><p>${L.cliHelp}</p>${code('cli', 'serverus up ./dist --name studio')}</div>
+    <div class="box article"><h2>REST API</h2><p>${L.apiCall}</p>${code('api', 'GET http://127.0.0.1:8787/api/v1/overview\nAuthorization: Bearer <session>')}
+    <p>${L.tokenInfo}</p></div>`
+    )
+  }
+  function config() {
+    const name = $('#mcp-name').value
+    const args = ['mcp', '--project', name]
+    if ($('#allow').checked) args.push('--allow-update')
+    $('#config').textContent = validName(name)
+      ? JSON.stringify({ mcpServers: { serverus: { command: 'serverus', args } } }, null, 2)
+      : L.slugHelp
+  }
+  function settings() {
+    return `<div class="box article"><h2>${L.modules}</h2>
+    <p>${L.moduleHelp}</p>
+    ${[
+      ['docker', 'Docker', L.dockerSwitch],
+      ['sharing', L.sharing, L.sharingSwitch],
+      ['mcp', L.aiModule, L.mcpSwitch],
+    ]
+      .map(
+        ([k, title, note]) =>
+          `<label class="check"><input type="checkbox" data-pref="${k}" ${enabled(k) ? 'checked' : ''}><span>${title}<small>${note}</small></span></label>`,
+      )
+      .join('')}</div>
+    <div class="box article"><h2>Serverus Local ${esc(overview.version)}</h2><p>${demo ? L.demoInfo : L.localInfo}</p>
+    ${demo ? btn('reset', L.resetDemo, 'rotate-ccw') : btn('logout', L.signOutPanel, 'log-out')}</div>`
+  }
+  function render() {
+    sessionStorage.setItem('serverus-page', current)
+    const client = !!overview.scope
+    const title = client && current === 'home' ? L.myHosting : pages[current][1]
+    document.title = title + ' — Serverus' + (demo ? ' · ' + L.demo : '')
+    shell.innerHTML = `<aside>${logo}
+    <div class="node">${icon('monitor')}<div><b>${client ? L.mini : 'Serverus Local'}</b><small>${client ? esc(overview.scope) : esc({ windows: 'Windows', linux: 'Linux', macos: 'macOS' }[overview.os] || overview.os)}</small></div><span></span></div>
+    <nav>${nav('home')}${nav('sites')}${canSee('docker') ? nav('docker') : ''}${nav('log')}
+      ${!client ? `<h4>${L.management}</h4>${nav('api')}${nav('settings')}` : ''}</nav>
+    <div class="aside-foot">${demo && !client && document.documentElement.hasAttribute('data-provider') ? `<a href="../provider/">${icon('network')} ${L.providerDemo}</a>` : ''}${demo ? `<a href="../">${icon('arrow-left')} ${L.backToSite}</a>` : btn('logout', L.logout, 'log-out')}<small>Serverus v${esc(overview.version)}</small></div>
+    </aside>
+    <div class="workspace">
+      <header><div class="mobile">${small('menu', L.menu, 'menu')}${logo}</div>
+      <span class="breadcrumb">${client ? L.clientArea : L.workspace} ${icon('chevron-right')} <b>${title}</b></span>
+      <div class="tools">${picker}${demo ? `<a href="../" class="demo">${L.demo}</a>` : ''}
+      ${small('theme', L.theme, document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}
+      ${small('refresh', L.refresh, 'refresh-cw')}
+      <span class="avatar" title="${client ? L.client : L.owner}">${client ? L.client.slice(0, 1) : L.owner.slice(0, 1)}</span></div></header>
+      <main>
+        ${
+          demo
+            ? `<div class="demo-note">${client ? L.asClient : L.demoNote}
+          ${client ? btn('owner', L.ownerView) : enabled('sharing') && overview.projects.length ? btn('client', L.clientView, null, '', overview.projects[0].name) : ''}</div>`
+            : ''
+        }
+        <div class="title"><h1>${title}</h1>
+          ${current === 'home' || current === 'sites' ? (client ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
+        </div>
+        ${{ home, sites: sitesPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: dockerPage, api: apiPage, settings }[current]()}
+      </main>
+    </div><button class="shade" data-action="menu" aria-label="${L.closeMenu}"></button>`
+    if (current === 'api' && enabled('mcp')) config()
+  }
+
+  function validName(n) {
+    return /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/.test(n)
+  }
+  function editor(name) {
+    const example = `<!doctype html>\n<html lang="${locale}">\n<meta charset="utf-8">\n<title>${L.sampleTitle}</title>\n<body style="padding:10%;font:24px system-ui;background:#ecfaf2;color:#123e2c">\n<h1>${L.sampleHeading}</h1>\n<p>${L.sampleText}</p>\n</body></html>`
+    show(
+      name ? L.updateSite : L.createSite,
+      `<form id="site-form" data-name="${esc(name)}">
+    <label>${L.siteName}<input required maxlength="48" autocomplete="off" placeholder="my-site" name="site" value="${esc(name)}" ${name ? 'readonly' : ''}></label>
+    <label>${L.source}<select id="source"><option value="html">${L.htmlPage}</option><option value="folder">${L.siteFolder}</option></select></label>
+    <label id="html-area">index.html<textarea name="html" rows="7" spellcheck="false">${esc(example)}</textarea></label>
+    <label id="folder-area" hidden>${L.rootFolder}<input name="folder" type="file" webkitdirectory multiple><small>${L.folderHint}</small></label>
+    ${name ? `<p>${L.replaceInfo}</p>` : ''}
+    ${demo ? `<p>${L.demoFiles}</p>` : ''}
+    <div class="buttons"><button class="btn primary">${name ? L.updateSite : L.createSite}</button>${btn('close', L.cancel)}</div></form>`,
+    )
+  }
+  function detail(n) {
+    const p = project(n)
+    if (!p) throw Error(L.siteMissing)
+    const toggle = p.running ? btn('stop', L.stop, 'square', '', n) : btn('start', L.start, 'play', '', n)
+    show(
+      n,
+      `<div class="info">${status(p.running)}<p>${L.version} #${p.revision} · ${when(p.created)}</p>
+    <p>${L.files} — ${p.files} · ${size(p.bytes)}</p>
+    ${demo ? `<p>${L.noUrl}</p>` : p.running ? `<a class="inline" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.url)} ${icon('external-link')}</a>` : ''}</div>
+    <div class="buttons">${btn('update', L.updateSite, 'upload', 'primary', n)}${toggle}
+    ${p.rollback ? btn('rollback', L.rollback, 'rotate-ccw', '', n) : ''}</div>
+    ${
+      overview.scope
+        ? ''
+        : `<div class="buttons split">${enabled('sharing') ? (demo ? btn('client', L.clientView, 'users', '', n) : btn('share', L.share, 'users', '', n)) : ''}
+    ${btn('confirm', L.delete, 'trash-2', 'danger', n)}</div>`
+    }`,
+    )
+  }
+  function share(n) {
+    show(
+      L.share,
+      `<p><b>${esc(n)}</b> · ${L.clientRights}</p><p>${L.linkExpiry}</p>
+    <div id="share-link"></div><div class="buttons">${btn('issue', L.issue, 'key-round', 'primary', n)}${btn('revoke', L.revoke, 'lock-keyhole', '', n)}</div>`,
+    )
+  }
+  function dockerEditor() {
+    show(
+      L.newContainer,
+      `<form id="docker-form">
+    <label>${L.containerName}<input maxlength="48" name="container" required placeholder="web-test"></label>
+    <label>${L.image}<select name="image"><option value="nginx:stable-alpine">Nginx · stable-alpine</option><option value="httpd:2.4-alpine">Apache · 2.4-alpine</option></select></label>
+    <p>${L.containerLimits}</p>
+    <p>${demo ? L.dockerSim : L.dockerPull}</p>
+    <div class="buttons"><button class="btn primary">${L.create}</button>${btn('close', L.cancel)}</div></form>`,
+    )
+  }
+  async function pack(form) {
+    const files = Object.create(null)
+    let bytes = 0,
+      count = 0
+    async function add(path, blob) {
+      bytes += blob.size
+      if (++count > 1000 || bytes > 16 * 1024 * 1024) throw Error(L.maxUpload)
+      if (demo) {
+        files[path] = ''
+        return
+      }
+      const data = new Uint8Array(await blob.arrayBuffer())
+      let raw = ''
+      for (let i = 0; i < data.length; i += 16384) raw += String.fromCharCode(...data.subarray(i, i + 16384))
+      files[path] = btoa(raw)
+    }
+    if ($('#source').value === 'html') {
+      const html = form.elements.html.value
+      if (!html.trim()) throw Error(L.emptyHtml)
+      await add('index.html', new Blob([html]))
+    } else {
+      for (const f of form.elements.folder.files) {
+        const parts = f.webkitRelativePath.split('/').slice(1)
+        if (parts.some((p) => p.startsWith('.') || p === 'node_modules' || p === 'target')) continue
+        await add(parts.join('/'), f)
+      }
+    }
+    if (!Object.hasOwn(files, 'index.html')) throw Error(L.indexRequired)
+    const replace = !!form.dataset.name
+    return demo ? { count, bytes, replace } : { files, replace }
+  }
+  async function done(message) {
+    modal.close()
+    await refresh()
+    if (message) notify(message)
+  }
+  document.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    if (busy) return
+    busy = true
+    const form = e.target
+    const submit = form.querySelector('button:not([type])')
+    const text = submit.textContent
+    submit.disabled = true
+    submit.textContent = L.wait
+    try {
+      if (form.id === 'site-form') {
+        const name = form.dataset.name || form.elements.site.value.trim()
+        if (!validName(name)) throw Error(L.invalidName)
+        const data = await pack(form)
+        await request('projects/' + name, data, 'PUT')
+        await done(data.replace ? L.updated : L.created)
+        detail(name)
+      } else if (form.id === 'docker-form') {
+        const name = form.elements.container.value.trim()
+        if (!validName(name)) throw Error(L.invalidSlug)
+        await request('containers', { name, image: form.elements.image.value })
+        await done(L.containerCreated)
+      }
+    } catch (e) {
+      fail(e)
+    } finally {
+      busy = false
+      submit.disabled = false
+      submit.textContent = text
+    }
+  })
+  document.addEventListener('input', (e) => {
+    const el = e.target
+    if (el.id === 'query') {
+      const filtered = overview.projects.filter((p) => p.name.includes(el.value.trim().toLowerCase()))
+      $('#results').innerHTML = filtered.length ? siteTable(filtered) : `<p class="note">${L.noMatches}</p>`
+    }
+    if (el.id === 'allow' || el.id === 'mcp-name') config()
+    if (el.id === 'source') {
+      $('#html-area').hidden = el.value !== 'html'
+      $('#folder-area').hidden = el.value === 'html'
+    }
+    if (el.dataset.pref) {
+      el.disabled = true
+      request('modules/' + el.dataset.pref, { enabled: el.checked }, 'PUT')
+        .then(refresh)
+        .catch((e) => {
+          el.checked = !el.checked
+          el.disabled = false
+          fail(e)
+        })
+    }
+  })
+  async function act(a, n) {
+    switch (a) {
+      case 'menu':
+        return shell.classList.toggle('expanded')
+      case 'go':
+        if (!canSee(n)) return
+        current = n
+        shell.classList.remove('expanded')
+        window.scrollTo(0, 0)
+        return refresh()
+      case 'theme': {
+        const k = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+        document.documentElement.dataset.theme = k
+        localStorage.setItem('serverus-theme', k)
+        return render()
+      }
+      case 'refresh':
+        return refresh()
+      case 'copy': {
+        const el = document.getElementById(n)
+        try {
+          await navigator.clipboard.writeText(el.textContent)
+          notify(L.copied)
+        } catch {
+          window.getSelection().selectAllChildren(el)
+          notify(L.selected)
+        }
+        return
+      }
+      case 'logout':
+        sessionStorage.removeItem('serverus-access')
+        location.reload()
+        return
+      case 'close':
+        return modal.close()
+      case 'create':
+        return editor('')
+      case 'update':
+        return editor(n)
+      case 'detail':
+        return detail(n)
+      case 'share':
+        return share(n)
+      case 'issue': {
+        const result = await request('projects/' + n + '/share', {})
+        $('#share-link').innerHTML = code('clientUrl', result.url)
+        return
+      }
+      case 'confirm':
+        return show(
+          L.deleteSiteQuestion,
+          `<p><b>${esc(n)}</b> · ${L.deleteWarning}</p><div class="buttons">${btn('delete', L.deleteSite, 'trash-2', 'danger', n)}${btn('close', L.cancel)}</div>`,
+        )
+      case 'start':
+      case 'stop':
+      case 'rollback':
+      case 'delete':
+      case 'revoke':
+        await request('projects/' + n + '/' + a, {})
+        return done(actions[a] || L.revoked)
+      case 'docker-create':
+        return dockerEditor()
+      case 'docker-confirm':
+        return show(
+          L.deleteContainerQuestion,
+          `<p>${L.containerLoss}</p><div class="buttons">${btn('docker-delete', L.delete, 'trash-2', 'danger', n)}${btn('close', L.cancel)}</div>`,
+        )
+      case 'docker-start':
+      case 'docker-stop':
+      case 'docker-delete':
+        await request('containers/' + n + '/' + a.slice(7), {})
+        return done(L.containersUpdated)
+    }
+    if (!demo) return
+    if (a === 'reset') resetDemo()
+    if (a === 'client') sessionStorage.setItem('client', n)
+    if (a === 'owner') sessionStorage.removeItem('client')
+    current = 'home'
+    return done()
+  }
+  document.addEventListener('click', async (e) => {
+    const target = e.target.closest('[data-action]')
+    if (!target || busy) return
+    busy = true
+    target.disabled = true
+    try {
+      await act(target.dataset.action, target.dataset.name)
+    } catch (e) {
+      fail(e)
+    } finally {
+      busy = false
+      target.disabled = false
+    }
+  })
+  modal.addEventListener('cancel', (e) => {
+    if (busy) e.preventDefault()
+  })
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') shell.classList.remove('expanded')
+  })
+  refresh().catch((e) => {
+    if ($('.loading'))
+      shell.innerHTML = `<div class="signin box">${logo}${picker}<p>${L.offline}</p>${btn('refresh', L.refresh, 'refresh-cw')}</div>`
+    fail(e)
+  })
+})
