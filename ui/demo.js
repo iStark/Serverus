@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.1.0',
+    version: '0.2.0',
     scope: null,
     containers: [
       {
@@ -42,8 +42,36 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
+  db.version = '0.2.0'
+  db.modules.environments ??= true
+  db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
+  if (area === 'environments') {
+    if (scope || !db.modules.environments) throw Error(window.demoStrings.envDisabled)
+    if (!body)
+      return {
+        servers: db.dev,
+        tools: ['php', 'nginx', 'apache'].map((tool, i) => ({
+          tool,
+          version: ['8.4.29', '1.31.11', '2.4.72'][i],
+          ready: db.dev.some((s) => s.runtime.includes(tool)),
+          download: true,
+        })),
+      }
+    if (!action) {
+      if (db.dev.some((s) => s.name === body.name)) throw Error(window.demoStrings.duplicateEnv)
+      db.dev.push({ ...body, running: false })
+    } else {
+      const server = db.dev.find((s) => s.name === name)
+      if (!server) throw Error(window.demoStrings.missingProject)
+      if (action === 'archive') db.dev = db.dev.filter((s) => s !== server)
+      else server.running = action === 'start'
+    }
+    save()
+    return { ok: true }
+  }
   if (area === 'modules') {
     db.modules[name] = body.enabled
+    if (name === 'environments' && !body.enabled) db.dev.forEach((s) => (s.running = false))
     save()
     return { ok: true }
   }

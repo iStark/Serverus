@@ -14,13 +14,16 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   })
   const onWindows = /Windows/.test(navigator.userAgent)
   let overview,
-    current = sessionStorage.getItem('serverus-page') || 'home',
+    current =
+      new URLSearchParams(location.search).get('page') || sessionStorage.getItem('serverus-page') || 'home',
     containers,
+    environments,
     dockerError = '',
     busy = false
   const pages = {
     home: ['layout-dashboard', L.overview],
     sites: ['globe', L.sites],
+    environments: ['terminal', L.environments],
     docker: ['container', 'Docker'],
     log: ['history', L.eventLog],
     api: ['code-xml', L.apiAndMcp],
@@ -121,6 +124,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   async function refresh() {
     overview = await request('overview')
     if (!Object.hasOwn(pages, current) || !canSee(current)) current = 'home'
+    if (current === 'environments') environments = await request('environments')
     if (current === 'docker') {
       containers = null
       dockerError = ''
@@ -183,6 +187,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   function dockerPage() {
     if (dockerError)
       return `<div class="box empty">${icon('container')}<h3>${L.dockerOffline}</h3><p>${L.dockerOfflineHelp}</p>${btn('refresh', L.retry, 'refresh-cw')}
+    <a class="inline" href="https://docs.docker.com/get-docker/" target="_blank" rel="noopener noreferrer">${L.getDocker} ${icon('external-link')}</a>
     <details><summary>${L.dockerResponse}</summary><pre>${esc(dockerError)}</pre></details></div>`
     if (!containers) return `<div class="box note">${L.dockerConnecting}</div>`
     return `<div class="box">${heading(L.containers)}
@@ -200,6 +205,100 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     }
     </div><p class="muted">${L.containerScope}</p>`
   }
+
+  const stacks = {
+    php: 'PHP',
+    'nginx-php': 'Nginx + PHP',
+    'apache-php': 'Apache + PHP',
+    nginx: 'Nginx',
+    apache: 'Apache',
+  }
+  function environmentsPage() {
+    const { servers, tools } = environments
+    return `<section class="runtime-grid">${tools
+      .map(
+        ({ tool, version, ready, download }) => `
+      <button class="runtime-card" data-action="env-new" data-name="${esc(tool)}">
+        <span class="runtime-icon">${icon({ php: 'file-code', nginx: 'server', apache: 'layers' }[tool])}</span>
+        <span class="runtime-info"><b>${stacks[tool]}</b>${version ? `<span>${esc(version)}</span>` : ''}</span>
+        ${icon('plus')}<small>${ready ? L.envReady : download ? L.onDemand : L.unavailable}</small>
+      </button>`,
+      )
+      .join('')}</section>
+      <section class="box dev-list">${heading(L.envList)}
+      ${
+        servers.length
+          ? servers
+              .map(
+                (row) => `<div class="dev-row">
+      <div class="dev-name"><b>${esc(row.name)}</b><small>${esc(stacks[row.runtime])}</small></div>
+      ${status(row.running)}
+      <div class="dev-address">${row.running && !demo ? `<a href="${esc(row.url)}" class="inline" rel="noopener noreferrer" target="_blank">${esc(row.url)} ${icon('external-link')}</a>` : `<small>${demo ? L.demo : esc(row.path)}</small>`}</div>
+      <div class="tools">${!demo ? small('env-folder', L.folderOpen, 'folder-open', row.name) : ''}
+      ${row.running ? btn('env-stop', L.stop, 'square', '', row.name) : btn('env-start', L.start, 'play', '', row.name) + small('env-confirm', L.archive, 'box', row.name)}</div>
+      </div>`,
+              )
+              .join('')
+          : `<div class="empty">${icon('terminal')}<h3>${L.emptyEnv}</h3>
+      <p>${L.envHelp}</p>${btn('env-new', L.newEnv, 'plus', 'primary')}</div>`
+      }
+      </section>
+      <section class="box article dev-info"><h2>${L.existingFolder}</h2>
+      <p>${L.envHelp}</p>${code('dev-command', (onWindows ? '.\\serverus.exe' : './serverus') + ' dev ./public --runtime nginx-php')}
+      <p>${demo ? L.envDemo : L.envTrust}</p></section>`
+  }
+  function envEditor(stack) {
+    show(
+      L.newEnv,
+      `<form id="env-form">
+      <label>${L.projectName}<input required maxlength="48" autocomplete="off" name="project" placeholder="my-app"></label>
+      <label>${L.envRuntime}<select name="runtime">${Object.entries(stacks)
+        .map(
+          ([id, title]) =>
+            `<option value="${id}" ${id === stack ? 'selected' : ''}>${title}${id === 'php' ? ' · ' + L.envDev : id.includes('-') ? '' : ' · ' + L.envStatic}</option>`,
+        )
+        .join('')}</select></label>
+      <div id="env-plan"></div><p>${L.envSample}</p><p>${demo ? L.envDemo : L.envTrust}</p>
+      <div class="buttons"><button class="btn primary">${L.createStart}</button>${btn('close', L.cancel)}</div></form>`,
+    )
+    envPlan()
+  }
+  function envPlan() {
+    const form = $('#env-form')
+    const needed = form.elements.runtime.value.split('-')
+    const deps = environments.tools.filter((t) => needed.includes(t.tool))
+    const missing = deps.some((t) => !t.ready && !t.download)
+    $('#env-plan').innerHTML =
+      deps
+        .map(
+          (t) =>
+            `<div class="dev-plan"><b>${stacks[t.tool]} ${esc(t.version || '')}</b><span>${t.ready ? L.envReady : t.download ? L.onDemand : L.unavailable}</span>${t.download && t.source ? `<small>${esc(new URL(t.source).hostname)} · ${size(t.bytes)}</small>` : ''}</div>`,
+        )
+        .join('') +
+      (missing
+        ? `<p>${L.runtimeMissing}</p>`
+        : !demo && deps.some((t) => t.download)
+          ? `<p>${L.envDownload}</p>`
+          : '')
+    form.querySelector('button:not([type])').disabled = missing
+  }
+  async function envStart(name) {
+    show(
+      name,
+      `<p role="status">${demo ? L.envDemo : L.preparingEnv}</p><progress class="dev-progress"></progress>`,
+    )
+    try {
+      await request('environments/' + name + '/start', {})
+      await done()
+    } catch (error) {
+      await refresh()
+      show(
+        name,
+        `<p>${esc(error.message)}</p><div class="buttons">${btn('env-start', L.retry, 'refresh-cw', 'primary', name)}${btn('close', L.close)}</div>`,
+      )
+    }
+  }
+
   function apiPage() {
     const mcpBlock = `<div class="box article"><h2>${L.assistantSetup}</h2>
     <p>${L.assistantSetupText}</p>
@@ -226,6 +325,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     return `<div class="box article"><h2>${L.modules}</h2>
     <p>${L.moduleHelp}</p>
     ${[
+      ['environments', L.environments, L.envSwitch],
       ['docker', 'Docker', L.dockerSwitch],
       ['sharing', L.sharing, L.sharingSwitch],
       ['mcp', L.aiModule, L.mcpSwitch],
@@ -245,7 +345,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     document.title = title + ' — Serverus' + (demo ? ' · ' + L.demo : '')
     shell.innerHTML = `<aside>${logo}
     <div class="node">${icon('monitor')}<div><b>${client ? L.mini : 'Serverus Local'}</b><small>${client ? esc(overview.scope) : esc({ windows: 'Windows', linux: 'Linux', macos: 'macOS' }[overview.os] || overview.os)}</small></div><span></span></div>
-    <nav>${nav('home')}${nav('sites')}${canSee('docker') ? nav('docker') : ''}${nav('log')}
+    <nav>${nav('home')}${nav('sites')}${canSee('environments') ? nav('environments') : ''}${canSee('docker') ? nav('docker') : ''}${nav('log')}
       ${!client ? `<h4>${L.management}</h4>${nav('api')}${nav('settings')}` : ''}</nav>
     <div class="aside-foot">${demo && !client && document.documentElement.hasAttribute('data-provider') ? `<a href="../provider/">${icon('network')} ${L.providerDemo}</a>` : ''}${demo ? `<a href="../">${icon('arrow-left')} ${L.backToSite}</a>` : btn('logout', L.logout, 'log-out')}<small>Serverus v${esc(overview.version)}</small></div>
     </aside>
@@ -264,9 +364,9 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
             : ''
         }
         <div class="title"><h1>${title}</h1>
-          ${current === 'home' || current === 'sites' ? (client ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
+          ${current === 'environments' ? btn('env-new', L.newEnv, 'plus', 'primary') : current === 'home' || current === 'sites' ? (client ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
         </div>
-        ${{ home, sites: sitesPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: dockerPage, api: apiPage, settings }[current]()}
+        ${{ home, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: dockerPage, api: apiPage, settings }[current]()}
       </main>
     </div><button class="shade" data-action="menu" aria-label="${L.closeMenu}"></button>`
     if (current === 'api' && enabled('mcp')) config()
@@ -379,6 +479,11 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         await request('projects/' + name, data, 'PUT')
         await done(data.replace ? L.updated : L.created)
         detail(name)
+      } else if (form.id === 'env-form') {
+        const name = form.elements.project.value.trim()
+        if (!validName(name)) throw Error(L.invalidName)
+        await request('environments', { name, runtime: form.elements.runtime.value })
+        await envStart(name)
       } else if (form.id === 'docker-form') {
         const name = form.elements.container.value.trim()
         if (!validName(name)) throw Error(L.invalidSlug)
@@ -395,6 +500,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   })
   document.addEventListener('input', (e) => {
     const el = e.target
+    if (el.name === 'runtime') envPlan()
     if (el.id === 'query') {
       const filtered = overview.projects.filter((p) => p.name.includes(el.value.trim().toLowerCase()))
       $('#results').innerHTML = filtered.length ? siteTable(filtered) : `<p class="note">${L.noMatches}</p>`
@@ -422,6 +528,11 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
       case 'go':
         if (!canSee(n)) return
         current = n
+        if (new URLSearchParams(location.search).has('page')) {
+          const target = new URL(location.href)
+          target.searchParams.set('page', n)
+          history.replaceState(null, '', target)
+        }
         shell.classList.remove('expanded')
         window.scrollTo(0, 0)
         return refresh()
@@ -475,6 +586,21 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
       case 'revoke':
         await request('projects/' + n + '/' + a, {})
         return done(actions[a] || L.revoked)
+      case 'env-new':
+        return envEditor(n || 'php')
+      case 'env-start':
+        return envStart(n)
+      case 'env-folder':
+        return request('environments/' + n + '/folder', {})
+      case 'env-confirm':
+        return show(
+          L.archiveEnv,
+          `<p>${esc(n)} · ${L.archiveNote}</p><div class="buttons">${btn('env-archive', L.archive, 'box', 'primary', n)}${btn('close', L.cancel)}</div>`,
+        )
+      case 'env-archive':
+      case 'env-stop':
+        await request('environments/' + n + '/' + a.slice(4), {})
+        return done()
       case 'docker-create':
         return dockerEditor()
       case 'docker-confirm':
