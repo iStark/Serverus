@@ -1,4 +1,4 @@
-# Serverus Local 0.13.0
+# Serverus Local 0.14.0
 
 Run PHP, Nginx, Apache or Node.js locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -10,9 +10,9 @@ Choose a build for your computer. Each wizard includes the panel and opens local
 
 | System | Installer | Open |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
-| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
-| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
 
 Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
 
@@ -21,20 +21,20 @@ Preview builds lack a publisher signature and Apple notarization. Your OS may bl
 **Windows x64, PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/install.ps1 | iex
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/install.ps1 | iex
 ```
 
 **Linux or macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/install.sh | sh
 ```
 
 Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
 
 The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
 
-For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
 
 ### Installation options
 
@@ -292,15 +292,22 @@ Stopping keeps both containers. Removing a stack runs `docker compose down` with
 
 ## Mailboxes
 
-Use an existing [Mailcow API](https://docs.mailcow.email/manual-guides/mailcow-UI/u_e-mailcow_ui-api/) with a dedicated, IP-restricted read/write key. Configure the mail server and its domains, MX, SPF, DKIM and DMARC separately. Store the following configuration in `mailcow.json` in the private profile, restricted to the service account. Use mode 0600 on Unix.
+Use an existing [Mailcow API](https://docs.mailcow.email/manual-guides/mailcow-UI/u_e-mailcow_ui-api/) with a dedicated, IP-restricted read/write key. Provision the server and its domains before connecting. Store the following configuration in `mailcow.json` in the private profile, restricted to the service account. Use mode 0600 on Unix.
 
 ```json
 {"host":"mail.example.org","key":"REPLACE_WITH_MAILCOW_KEY","domains":["example.org"]}
 ```
 
-**Mailboxes** lists accounts for the specified domains only. Create a mailbox with a quota in MiB and copy the generated password immediately. You can disable and re-enable a mailbox. Confirm the result on your mail server. Serverus does not delete mail or run an SMTP or IMAP daemon.
+**Mailboxes** is an owner-only view of the configured domains. It uses an existing server. Install curl with HTTPS, SMTP, SMTPS and IMAPS support. Check the [Mailcow API contract](https://github.com/mailcow/mailcow-dockerized/blob/master/data/web/api/openapi.yaml) and grant only the needed endpoints. Protect the connector like an administrator password. Some read endpoints return data across the installation to the connector. Serverus filters these results before returning them to the panel.
 
-The [Mailcow alias API](https://github.com/mailcow/mailcow-dockerized/blob/master/data/web/api/openapi.yaml) supports forwarding and group addresses. Select one to 50 distinct existing mailboxes in configured domains. Turn eligible aliases on or off from the list. External recipients, catch-all rules and distribution list subscriptions are outside this workflow.
+- Create a mailbox, set or change its quota in MiB, toggle access or reset a local Mailcow password. Copy the generated password immediately. Protocol controls change SMTP, IMAP, POP3 or Sieve access individually and read back the result. To permanently delete a mailbox, back it up, disable it, remove referring aliases and type the full address. Deletion also removes messages.
+- Create, edit, disable or delete a forwarding address. Choose one to 50 distinct existing mailboxes in configured domains. Check dependencies in Mailcow before deleting an alias. External targets, catch-all rules and subscription management are outside this workflow.
+- **SMTP · IMAP** checks the configured host on ports 587 (STARTTLS), 465 and 993 (TLS). No sign-in or test email is sent. **Mail statistics** summarizes matching messages among the latest 100 Rspamd scans. Authenticated senders in managed domains count as outgoing. Other messages with a managed envelope recipient count as incoming. Marked, deferred and rejected counts can overlap the direction totals. Use delivery logs for final outcomes.
+- **Mail queue** shows envelope details for Mailcow Postfix entries with up to 100 recipients, all in managed domains. Hold, release or retry a deferred message. Deletion requires placing a message on hold first. Each action asks for confirmation and rechecks the ID, state, time, size and addresses. A remote queue may change between the check and command. There is no bulk flush or purge. Local Postfix and Exim reports remain read-only.
+- **Spam and filters** adjusts Rspamd thresholds and manages one Serverus Sieve postfilter. Choose a header, text to match and destination folder. The first matching rule wins. Use the local preview with sample header values, then explicitly enable the filter. Preview uses ASCII case folding and does not parse a full MIME message. An active external postfilter blocks activation. Save an empty rule list to delete the Serverus filter. The server must support `fileinto` and `mailbox`.
+- **SPF · DKIM · DMARC** suggests an MX target, an MX-based SPF policy, a monitoring-only DMARC record and a public DKIM record when available. Creating a missing DKIM key changes Mailcow immediately. Review the actual mail host and all legitimate senders. Saving only adds missing records to a local zone draft, preserving existing policies. Supply an authoritative NS for a new draft. Export and review the zone separately before publishing.
+
+The API exposes `GET /api/v1/mail`, `POST /api/v1/mail` and `POST /api/v1/mail/tools`. For example, submit `{"action":"queue"}` to the tools endpoint. Reuse an entry's exact `id` and `revision` for `{"action":"message","command":"hold","id":"…","revision":"…"}`. See [OpenAPI](openapi.json) for all operations. These routes are absent from the customer portal.
 
 ## Signed extension catalog
 

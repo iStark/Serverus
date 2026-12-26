@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.13.0",
+    "version": "0.14.0",
     "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders. Owner setup and member links expire upon TOTP enrollment. Use the resulting session bearer for browser access. The local OS owner session remains available for CLI and MCP. The optional client portal listens on a separate loopback port behind HTTPS. Send browser requests to the configured HTTPS origin. It only accepts named members and offers a subset of the local API. An invitation authorizes TOTP enrollment only on that listener."
   },
   "servers": [
@@ -6103,6 +6103,27 @@
                           },
                           "bytes": {
                             "type": "integer"
+                          },
+                          "messages": {
+                            "type": "integer"
+                          },
+                          "protocols": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "smtp": {
+                                "type": "boolean"
+                              },
+                              "imap": {
+                                "type": "boolean"
+                              },
+                              "pop3": {
+                                "type": "boolean"
+                              },
+                              "sieve": {
+                                "type": "boolean"
+                              }
+                            }
                           }
                         },
                         "required": [
@@ -6110,7 +6131,9 @@
                           "user",
                           "active",
                           "used",
-                          "bytes"
+                          "bytes",
+                          "messages",
+                          "protocols"
                         ],
                         "additionalProperties": false
                       }
@@ -6146,6 +6169,9 @@
                       },
                       "nullable": true,
                       "description": "Null when the alias endpoint is unavailable."
+                    },
+                    "host": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -6177,8 +6203,8 @@
       },
       "post": {
         "operationId": "manageMailbox",
-        "summary": "Create or toggle a mailbox or a forwarding address",
-        "description": "Owner only. Requires an existing Mailcow installation and private mailcow.json. The generated password is returned once.",
+        "summary": "Manage mailboxes, login protocols and local forwarding addresses",
+        "description": "Owner only. Requires mailcow.json. Create and reset return a one-time password. Protocol changes set one field and verify the result. For removal, disable the mailbox and remove referring aliases first. Provide the full address as confirm to permanently remove a mailbox and its mail, or to unlink an alias.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6302,6 +6328,192 @@
                       "domain",
                       "id",
                       "enabled"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "quota"
+                        ]
+                      },
+                      "domain": {
+                        "type": "string"
+                      },
+                      "user": {
+                        "type": "string"
+                      },
+                      "mib": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1048576
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "domain",
+                      "user",
+                      "mib"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "reset"
+                        ]
+                      },
+                      "domain": {
+                        "type": "string"
+                      },
+                      "user": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "domain",
+                      "user"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "protocol"
+                        ]
+                      },
+                      "domain": {
+                        "type": "string"
+                      },
+                      "user": {
+                        "type": "string"
+                      },
+                      "protocol": {
+                        "type": "string",
+                        "enum": [
+                          "smtp",
+                          "imap",
+                          "pop3",
+                          "sieve"
+                        ]
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "domain",
+                      "user",
+                      "protocol",
+                      "enabled"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "remove"
+                        ]
+                      },
+                      "domain": {
+                        "type": "string"
+                      },
+                      "user": {
+                        "type": "string"
+                      },
+                      "confirm": {
+                        "type": "string",
+                        "format": "email"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "domain",
+                      "user",
+                      "confirm"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "retarget"
+                        ]
+                      },
+                      "domain": {
+                        "type": "string"
+                      },
+                      "user": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "integer"
+                      },
+                      "targets": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "uniqueItems": true
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "domain",
+                      "user",
+                      "id",
+                      "targets"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "unlink"
+                        ]
+                      },
+                      "domain": {
+                        "type": "string"
+                      },
+                      "user": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "integer"
+                      },
+                      "confirm": {
+                        "type": "string",
+                        "format": "email"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "domain",
+                      "user",
+                      "id",
+                      "confirm"
                     ],
                     "additionalProperties": false
                   }
@@ -8550,6 +8762,545 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/mail/tools": {
+      "post": {
+        "operationId": "mailTools",
+        "summary": "Inspect mail services and manage queue entries, DKIM, Rspamd and Sieve",
+        "description": "Owner only. Use the private Mailcow host and configured domains. Probe checks TLS and a protocol command. Traffic aggregates matching messages among the latest 100 scans. Queue only shows messages addressed entirely to managed domains. Supply the returned revision for a single message action. Deliver requires deferred, delete requires hold. DNS returns draft suggestions. DKIM generates a missing key on the server. Inspect returns thresholds and a filter revision. Submit an empty disabled rule list to delete the Serverus filter. An active external postfilter blocks activation. Only mutations require Provider rights when licensing is enforced.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "probe"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "traffic"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "queue"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "message"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9]{5,64}$"
+                      },
+                      "revision": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "command": {
+                        "type": "string",
+                        "enum": [
+                          "hold",
+                          "unhold",
+                          "deliver",
+                          "delete"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id",
+                      "revision",
+                      "command"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "dns"
+                        ]
+                      },
+                      "domain": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "domain"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "dkim"
+                        ]
+                      },
+                      "domain": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "domain"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "inspect"
+                        ]
+                      },
+                      "email": {
+                        "type": "string",
+                        "format": "email"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "email"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "spam"
+                        ]
+                      },
+                      "email": {
+                        "type": "string",
+                        "format": "email"
+                      },
+                      "junk": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100
+                      },
+                      "reject": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "email",
+                      "junk",
+                      "reject"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "filter"
+                        ]
+                      },
+                      "email": {
+                        "type": "string",
+                        "format": "email"
+                      },
+                      "revision": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "rules": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "Subject",
+                                "From",
+                                "To"
+                              ]
+                            },
+                            "contains": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "folder": {
+                              "type": "string",
+                              "enum": [
+                                "Archive",
+                                "Junk",
+                                "INBOX"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "contains",
+                            "folder"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 12
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "email",
+                      "revision",
+                      "enabled",
+                      "rules"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "host": {
+                          "type": "string"
+                        },
+                        "checks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "port": {
+                                "type": "integer"
+                              },
+                              "ok": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "port",
+                              "ok"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "host",
+                        "checks"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "incoming": {
+                          "type": "integer"
+                        },
+                        "outgoing": {
+                          "type": "integer"
+                        },
+                        "rejected": {
+                          "type": "integer"
+                        },
+                        "marked": {
+                          "type": "integer"
+                        },
+                        "deferred": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "incoming",
+                        "outgoing",
+                        "rejected",
+                        "marked",
+                        "deferred"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "entries": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-zA-Z0-9]{5,64}$"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "active",
+                                  "hold",
+                                  "incoming",
+                                  "deferred"
+                                ]
+                              },
+                              "arrival": {
+                                "type": "integer"
+                              },
+                              "bytes": {
+                                "type": "integer"
+                              },
+                              "sender": {
+                                "type": "string"
+                              },
+                              "recipients": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "format": "email"
+                                }
+                              },
+                              "revision": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "state",
+                              "arrival",
+                              "bytes",
+                              "sender",
+                              "recipients",
+                              "revision"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "entries"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "dkim": {
+                          "type": "boolean"
+                        },
+                        "records": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "host": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "MX",
+                                  "TXT"
+                                ]
+                              },
+                              "value": {
+                                "type": "string"
+                              },
+                              "ttl": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "host",
+                              "type",
+                              "value",
+                              "ttl"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "dkim",
+                        "records"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "score": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "nullable": true,
+                          "minItems": 2,
+                          "maxItems": 2
+                        },
+                        "filter": {
+                          "type": "object",
+                          "properties": {
+                            "rules": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "field": {
+                                    "type": "string",
+                                    "enum": [
+                                      "Subject",
+                                      "From",
+                                      "To"
+                                    ]
+                                  },
+                                  "contains": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                  },
+                                  "folder": {
+                                    "type": "string",
+                                    "enum": [
+                                      "Archive",
+                                      "Junk",
+                                      "INBOX"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "field",
+                                  "contains",
+                                  "folder"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "maxItems": 12
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "blocked": {
+                              "type": "boolean"
+                            },
+                            "revision": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            },
+                            "id": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "rules",
+                            "enabled",
+                            "blocked",
+                            "revision"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "score",
+                        "filter"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
                 }
               }
             }

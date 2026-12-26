@@ -1,8 +1,8 @@
-# Hosting feature coverage in Serverus 0.13.0
+# Hosting feature coverage in Serverus 0.14.0
 
 This checklist tracks the 73 tasks visible in the reference [BrainyCP](https://brainycp.com/) section directory. The scope is that directory, including integrations that depend on a particular operating system. Other versions of BrainyCP may have additional functions.
 
-**14 available, 50 partial, 9 missing.** Available means an operator can perform the listed task within the stated scope. Partial means an important operation is missing, including cases with read-only diagnostics. Missing means there is no corresponding workflow. None of these labels certifies production readiness.
+**17 available, 48 partial, 8 missing.** Available means an operator can perform the listed task within the stated scope. Partial means an important operation is missing, including cases with read-only diagnostics. Missing means there is no corresponding workflow. None of these labels certifies production readiness.
 
 The sidebar and status strip are navigation aids. Serverus provides a searchable section directory, a system dashboard, host reports and linked panels. Continuous TCP state counts, individual port indicators and a single cluster-wide dashboard remain open. Local web rules and file scans apply to the embedded listener. External Caddy deployments have a separate configuration.
 
@@ -48,21 +48,23 @@ The sidebar and status strip are navigation aids. Serverus provides a searchable
 
 ## Mail
 
+Mailcow coverage assumes an existing installation with the necessary API permissions. Verification used a loopback HTTPS adapter, TLS protocol fixtures, Dovecot Sieve compilation and two local message simulations on Linux x64. End-to-end Mailcow deployment and public delivery remain unverified.
+
 | # | Operator task | State | Scope and remaining work |
 | --- | --- | --- | --- |
-| 26 | Outgoing mail service | Partial | Inspect Postfix or Exim and control supported units on configured Linux systems. Add relay, delivery and retry policies. |
-| 27 | Incoming mail service | Partial | Manage Mailcow mailboxes and inspect Dovecot state. Add inbound server provisioning, TLS and authentication settings. |
+| 26 | Outgoing mail service | Partial | Inspect Postfix or Exim, control supported Linux units, toggle SMTP login per Mailcow account and check TLS on 465 and STARTTLS on 587. Add relay and retry policies. |
+| 27 | Incoming mail service | Partial | Check IMAPS, inspect Dovecot and set individual IMAP, POP3 and Sieve access in Mailcow. Add inbound server provisioning and TLS policy management. |
 | 28 | Bulk service installation | Missing | Add a reviewed, repeatable mail deployment with prerequisites and rollback. |
-| 29 | Configure mail service | Partial | Configure existing Mailcow domains and inspect local Postfix settings. Add editing, validation and reload. |
-| 30 | Queue control | Partial | Inspect Postfix and Exim queues. Add per-message details, retry, hold and confirmed removal. |
-| 31 | SPF control | Partial | Draft TXT records and reject multiple SPF policies at the same owner name. Add policy evaluation and DNS publication. |
-| 32 | Mail accounts | Partial | List, create, set the initial quota and enable or disable Mailcow accounts. Add quota changes, password reset and lifecycle management. |
-| 33 | Mail forwarding | Partial | Create and toggle Mailcow aliases to existing managed mailboxes. Add recipient editing, deletion and controlled external destinations. |
-| 34 | OpenDKIM control | Partial | Service state, optional Linux service actions and TXT drafting. Add selector provisioning, rotation and DNS verification. |
+| 29 | Configure mail service | Partial | Manage mailbox permissions and spam thresholds in Mailcow, inspect local Postfix settings and test service TLS. Add server-wide editing, validation and reload. |
+| 30 | Queue control | Available | Inspect, hold, release, retry deferred entries and confirm deletion of held messages in Mailcow Postfix for managed recipients only. Local Postfix and Exim reports remain read-only. |
+| 31 | SPF control | Partial | Generate a suggested SPF policy and preserve existing policies in revisioned DNS drafts. Add live verification, sender evaluation and publication. |
+| 32 | Mail accounts | Available | List, create, enable, disable and remove Mailcow accounts. Change quotas, reset local passwords and verify individual protocol settings. Removal requires a disabled mailbox and typed confirmation. |
+| 33 | Mail forwarding | Partial | Create, edit, toggle and delete Mailcow aliases to managed mailboxes. External destinations still need dedicated safeguards. |
+| 34 | OpenDKIM control | Partial | Check local service state and manage supported Linux units. Generate a missing DKIM key through Mailcow and draft its public TXT record. Add rotation and live DNS verification. |
 | 35 | ClamAV control | Partial | Check installed version, daemon state and local site content. Add mail scanner configuration and signature update management. |
-| 36 | SpamAssassin control | Partial | Read service state and manage supported Linux units. Add scoring, per-mailbox settings and quarantine. |
-| 37 | Mail filtering | Missing | Add scoped rules with order, testing and activation. |
-| 38 | Mail statistics | Partial | Mailbox quota and usage are visible. Add inbound, outbound, bounced and rejected message counts. |
+| 36 | SpamAssassin control | Partial | Inspect and control supported SpamAssassin units. The per-mailbox score controls use Mailcow Rspamd. Add SpamAssassin-specific configuration and quarantine review. |
+| 37 | Mail filtering | Available | Preview, enable, edit or remove an ordered Mailcow Sieve postfilter. Match up to 12 header conditions and file the first match into Archive, Junk or INBOX. |
+| 38 | Mail statistics | Partial | Show quota, usage, message counts and scoped incoming, outgoing, marked, deferred and rejected counts from the last 100 Rspamd scans. Add historical delivery and bounce data. |
 | 39 | Check server in blacklists | Missing | Add opt-in checks with provider limits and result history. |
 | 40 | Mailing lists | Partial | Deliver a group address to up to 50 existing managed mailboxes. Add subscription, moderation, unsubscribe and bounce processing. |
 

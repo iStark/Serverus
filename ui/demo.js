@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.13.0',
+    version: '0.14.0',
     scope: null,
     containers: [
       {
@@ -42,7 +42,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.13.0'
+  db.version = '0.14.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -228,11 +228,96 @@ function simulate(path, body) {
   }
   if (area === 'mail') {
     const boxes = (db.mailboxes ??= [
-      { domain: 'studio.example.org', user: 'team', active: true, bytes: 1024 ** 3, used: 32521405 },
+      {
+        domain: 'studio.example.org',
+        user: 'team',
+        active: true,
+        bytes: 1024 ** 3,
+        used: 32521405,
+        messages: 142,
+      },
     ])
     if (scope) throw Error(L.ownerOnly)
     const forwards = (db.forwards ??= [])
-    if (!body) return { domains: ['studio.example.org'], mailboxes: boxes, forwards }
+    const host = 'mail.studio.example.org'
+    const addr = body?.email
+    const box = boxes.find((m) => m.user + '@' + m.domain === addr)
+    if (name === 'tools') {
+      const entries = (db.queue ??= [
+        {
+          id: 'D2E41C005',
+          state: 'deferred',
+          sender: 'news@example.org',
+          recipients: ['team@studio.example.org'],
+          bytes: 45811,
+          arrival: Math.floor(Date.now() / 1000) - 480,
+          revision: 'demo',
+        },
+      ])
+      switch (body.action) {
+        case 'traffic':
+          return { incoming: 37, outgoing: 14, rejected: 4, marked: 8, deferred: 2 }
+        case 'probe':
+          return { host, checks: [587, 465, 993].map((port) => ({ port, ok: true })) }
+        case 'queue':
+          return { entries }
+        case 'message': {
+          const entry = entries.find((e) => e.id === body.id && e.revision === body.revision)
+          if (!entry) throw Error(L.mailChanged)
+          if (['delete', 'deliver'].includes(body.command)) db.queue = entries.filter((e) => e !== entry)
+          else {
+            entry.state = body.command === 'hold' ? 'hold' : 'deferred'
+            entry.revision += '1'
+          }
+          break
+        }
+        case 'dns': {
+          const records = [
+            ['@', 'MX', '10 ' + host],
+            ['@', 'TXT', 'v=spf1 mx ~all'],
+            ['_dmarc', 'TXT', 'v=DMARC1; p=none'],
+          ]
+          if (db.dkim) records.push(['dkim._domainkey', 'TXT', 'v=DKIM1; k=rsa; p=DEMO'])
+          return {
+            records: records.map(([host, type, value]) => ({ host, type, value, ttl: 3600 })),
+            dkim: !!db.dkim,
+          }
+        }
+        case 'dkim':
+          db.dkim = true
+          break
+        case 'inspect':
+          return {
+            score: box.score || [5, 15],
+            filter: box.filter || { rules: [], enabled: false, blocked: false, revision: 'demo' },
+          }
+        case 'spam':
+          box.score = [body.junk, body.reject]
+          break
+        case 'filter':
+          if ((box.filter?.revision || 'demo') !== body.revision) throw Error(L.mailChanged)
+          box.filter = {
+            rules: body.rules,
+            enabled: body.enabled,
+            blocked: false,
+            revision: body.revision + '1',
+          }
+          break
+        default:
+          throw Error(L.mailError)
+      }
+      save()
+      return { ok: true }
+    }
+    for (const b of boxes) b.protocols ??= { smtp: true, imap: true, pop3: false, sieve: true }
+    if (!body) return { host, domains: ['studio.example.org'], mailboxes: boxes, forwards }
+    if (['retarget', 'unlink'].includes(body.action)) {
+      const a = forwards.find((r) => r.id === body.id)
+      if (body.action === 'unlink') db.forwards = forwards.filter((r) => r !== a)
+      else a.targets = body.targets
+      save()
+      return { ok: true }
+    }
     if (['toggle', 'forward'].includes(body.action)) {
       const address = body.user + '@' + body.domain
       const found = forwards.find((r) => r.address === address)
@@ -245,7 +330,14 @@ function simulate(path, body) {
       return { ok: true }
     }
     const item = boxes.find((m) => m.user === body.user && m.domain === body.domain)
-    if (body.action === 'enable') item.active = body.enabled
+    if (body.action === 'protocol') item.protocols[body.protocol] = body.enabled
+    else if (body.action === 'quota') item.bytes = body.mib * 1048576
+    else if (body.action === 'reset') return { email: item.user + '@' + item.domain, password: 'demo-only' }
+    else if (body.action === 'remove') {
+      if (item.active || forwards.some((a) => a.targets.includes(body.confirm)))
+        throw Error(L.mailDisabledFirst)
+      db.mailboxes = boxes.filter((m) => m !== item)
+    } else if (body.action === 'enable') item.active = body.enabled
     else {
       if (item) throw Error(L.mailError)
       boxes.push({ domain: body.domain, user: body.user, active: true, bytes: body.mib * 1048576, used: 0 })
@@ -992,7 +1084,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.13.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.14.0', os: 'Linux' }
   }
 
   if (area === 'runtime' && name === 'install') {

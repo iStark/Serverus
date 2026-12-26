@@ -33,7 +33,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     web: ['globe', L.webRules],
     apps: ['blocks', L.appsNav],
     onboarding: ['users', L.portalNav],
-    mail: ['user-round', L.mailNav],
+    mail: ['send', L.mailNav],
     publisher: ['shield-check', L.licenseNav],
     home: ['layout-dashboard', L.overview],
     sites: ['globe', L.sites],
@@ -802,11 +802,11 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         })
     }
   })
-  async function act(a, n) {
+  async function act(a, n, target) {
     if (a.startsWith('ctl-')) return control.action(a.slice(4), n)
     if (a.startsWith('rt-')) return runtimeManager.act(a, n)
     if (a.startsWith('first-')) return wizard.act(a.slice(6), n)
-    if (a.startsWith('biz-')) return commercial.act(a, n)
+    if (a.startsWith('biz-')) return commercial.act(a, n, target)
     if (a.startsWith('ws-')) return workspace.act(a, n)
     if (a.startsWith('svc-')) return services.act(a, n)
     if (a.startsWith('op-')) return ops.act(a, n)
@@ -929,7 +929,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         target.closest('.zone-row')?.remove()
         return
       }
-      await act(target.dataset.action, target.dataset.name)
+      await act(target.dataset.action, target.dataset.name, target)
     } catch (e) {
       fail(e)
     } finally {

@@ -128,6 +128,23 @@ window.serverusCommercial = ({
       )
     )
   }
+  const mx = window.serverusMail({
+    L,
+    btn,
+    small,
+    esc,
+    show,
+    done,
+    request,
+    size,
+    code,
+    when,
+    controls,
+    row,
+    card,
+    note,
+    model: () => data,
+  })
   function mail() {
     const { domains, mailboxes } = data
     if (!domains.length)
@@ -140,6 +157,7 @@ window.serverusCommercial = ({
           ),
       )
     return (
+      mx.dashboard() +
       card(
         L.mailNav,
         mailboxes
@@ -147,8 +165,14 @@ window.serverusCommercial = ({
             row(
               'user-round',
               m.user + '@' + m.domain,
-              size(m.used) + ' / ' + size(m.bytes) + ' · ' + (m.active ? L.active : L.stopped),
-              btn('biz-mail', m.active ? L.disableNow : L.enableNow, null, '', String(i)),
+              size(m.used) +
+                ' / ' +
+                (m.bytes ? size(m.bytes) : '∞') +
+                ' · ' +
+                (m.active ? L.active : L.stopped),
+              btn('biz-m-rules', L.mailRules, 'shield-check', '', String(i)) +
+                small('biz-m-settings', L.settings, 'settings', String(i)) +
+                btn('biz-mail', m.active ? L.disableNow : L.enableNow, null, '', String(i)),
             ),
           )
           .join('') || note(L.noItems),
@@ -163,7 +187,9 @@ window.serverusCommercial = ({
                   'corner-down-left',
                   a.address,
                   a.targets.join(', '),
-                  btn('biz-togglealias', a.active ? L.disableNow : L.enableNow, null, '', String(i)),
+                  small('biz-m-retarget', L.settings, 'settings', String(i)) +
+                    small('biz-m-unlink', L.delete, 'trash-2', String(i)) +
+                    btn('biz-togglealias', a.active ? L.disableNow : L.enableNow, null, '', String(i)),
                 ),
               )
               .join('') || note(L.noItems)
@@ -215,7 +241,8 @@ window.serverusCommercial = ({
         : { apps, onboarding, mail, publisher }[page]())
     )
   }
-  async function act(action, name) {
+  async function act(action, name, target) {
+    if (action.startsWith('biz-m-')) return mx.act(action.slice(6), name, target)
     const op = action.slice(4)
     switch (op) {
       case 'register': {
@@ -289,6 +316,7 @@ window.serverusCommercial = ({
     }
   }
   async function submit(form) {
+    if (form.id.startsWith('biz-m-')) return mx.submit(form)
     const fields = Object.fromEntries(new FormData(form))
     switch (form.id) {
       case 'biz-register':
