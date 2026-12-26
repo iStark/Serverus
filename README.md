@@ -1,4 +1,4 @@
-# Serverus Local 0.7.0
+# Serverus Local 0.8.0
 
 Run PHP, Nginx or Apache locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -121,6 +121,55 @@ Only the owner manages accounts, grants, plans, payments, backups and infrastruc
 
 **Mark paid** records an external payment once. For hosted payment pages, configure Stripe below. The ledger is an operational record. It does not calculate tax, issue fiscal documents or suspend service for unpaid balances.
 
+## Client portal and registration
+
+The owner interface stays on its private listener. The client portal is disabled until you set `SERVERUS_PORTAL_HOST`. Choose a dedicated hostname, a free loopback port and a provider account with access to the profile. Test locally before directing production traffic to the portal.
+
+1. In **Billing**, create a plan. Assign a site to an organization on that plan under **Customers**. For a new registration choose an empty site with no existing members.
+2. Start the server with the portal settings. The following example uses a separate reverse proxy.
+
+```sh
+SERVERUS_PORTAL_HOST=clients.example.org SERVERUS_PORTAL_PORT=8788 ./serverus agent
+```
+
+3. Open **Client portal** in the owner panel. Apply the generated [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) configuration on the same host. Preserve Host, set X-Forwarded-Proto to https and proxy only the client port. Never forward port 8787 or the owner interface. Use one TLS terminator per public address and port.
+4. Alternatively, with Caddy on PATH and ports 80 and 443 available, set `SERVERUS_PORTAL_CADDY=1` before launch. This explicitly starts a public Caddy process with the panel. Set DNS first, allow HTTP and HTTPS and persist Caddy's certificate storage. The generated configuration uses [automatic HTTPS](https://caddyserver.com/docs/automatic-https) with the Let's Encrypt production directory. Verify issuance from another machine. An existing shared hosting edge can occupy these ports.
+5. Enable only the plans you want displayed. At `https://clients.example.org/` the visitor chooses **Request access**, enters a contact address and picks a plan. The request queue deduplicates addresses, limits new records and expires requests after 30 days. Put rate limiting and abuse controls at the reverse proxy before opening registration.
+6. Verify the contact independently. The request does not prove email ownership. Review the site and organization carefully, choose a unique username and issue the invitation. Deliver the private URL through the verified channel. Serverus sends no email automatically.
+7. The invitation expires after 24 hours or enrollment. The client sets a login, password and TOTP. The new editor can change the selected site's static files. Billing and ordering rights require a separate named operator grant. Removing the member revokes access.
+
+The portal uses the same localized UI with a restricted route list. Browser access requires the configured HTTPS host. Local preview URLs and owner administration are hidden. The editor manages static snapshots. Public PHP, CMS and SFTP files have separate volumes.
+
+## Application catalog
+
+Enable Docker and open **Applications**. Choose [WordPress](https://hub.docker.com/_/wordpress) or [Joomla](https://hub.docker.com/_/joomla), enter a unique name and install. The application uses the local Docker engine with Compose, a separate MySQL 8.4 service, internal database network and persistent volumes. First start downloads the required images. Allow up to ten minutes.
+
+Use **Open** on the host and complete the CMS administrator setup immediately. The web port binds to 127.0.0.1. Use a trusted host where other local users cannot claim the setup page. Configure the CMS site URL, TLS and reverse proxy separately before publishing. The displayed state is the last deployment result. Verify live health and patches separately.
+
+Stopping keeps both containers. Removing a stack runs `docker compose down` without volume deletion. Record the displayed Compose project before removal and back up the content and database volumes independently. The profile stores a generated database password and Docker administrators can inspect the environment. The catalog accepts only the built-in templates.
+
+## Mailboxes
+
+Use an existing [Mailcow API](https://docs.mailcow.email/manual-guides/mailcow-UI/u_e-mailcow_ui-api/) with a dedicated, IP-restricted read/write key. Configure the mail server and its domains, MX, SPF, DKIM and DMARC separately. Store the following configuration in `mailcow.json` in the private profile, restricted to the service account. Use mode 0600 on Unix.
+
+```json
+{"host":"mail.example.org","key":"REPLACE_WITH_MAILCOW_KEY","domains":["example.org"]}
+```
+
+**Mailboxes** lists accounts for the specified domains only. Create a mailbox with a quota in MiB and copy the generated password immediately. You can disable and re-enable a mailbox. Confirm the result on your mail server. Serverus does not delete mail or run an SMTP or IMAP daemon.
+
+## Signed editions and updates
+
+**Applications → License** shows the instance ID and the current edition grant. The public preview works without an issuer. A distributor can pin an Ed25519 verification key at build time or install the Base64 public key in `license.pub` and the signed instance grant in `license.json`. With an issuer configured, Server covers the Server preset, CMS installation and deployment. Provider also enables the Provider preset, Proxmox administration and Mailcow changes. Existing workloads are left running when a grant expires. A profile-supplied key is operator policy and can be changed by its owner. No payment is collected for editions in this preview.
+
+Updates are opt-in. Accept the feed URL and Base64 public key from a trusted publisher independently. Put `updates.json` in the private profile. Use a dedicated update key. Never copy a private signing key to a panel.
+
+```json
+{"base":"https://updates.example.org/serverus","key":"REPLACE_WITH_BASE64_PUBLIC_KEY","automatic":false}
+```
+
+Back up the profile and executable first. Run `serverus update` to check for a newer signed version for the current OS and architecture. Run `serverus update --apply` to verify the binary digest, preserve the old executable under the reported filename and replace it. Restart the panel to load the new version. Setting `automatic` to true installs verified updates at server startup for the next launch. Keep the executable directory private and writable by the service account. To roll back, stop the panel, restore the previous executable and restore a compatible profile backup. The preview has no default live feed, OS code signature or Apple notarization.
+
 ## Local S3 storage and drive
 
 Install [rclone with S3 server support](https://rclone.org/commands/rclone_serve_s3/) on the panel user's PATH. In **Cloud drive**, choose **Start**. Save the displayed endpoint and keys immediately. Use a local S3 client with path-style requests and region `us-east-1`. The pair grants access to every bucket on this gateway. Stopping the gateway invalidates the credentials. The next start selects a new port and issues new keys.
@@ -145,7 +194,7 @@ The job runs the image's default command with the assigned UUID, two CPUs, 4 GiB
 
 ## Choose an edition
 
-Open **Module store** in an owner session. Select individual modules or review the changes for a preset before confirming. The executable includes all eight modules. Changing presets keeps the profile and uses the same binary. There is no checkout or license activation in this preview.
+Open **Module store** in an owner session. Select individual modules or review the changes for a preset before confirming. The executable includes all eight modules. Changing presets keeps the profile and uses the same binary. For optional distributor grants, see [signed editions](#signed-editions-and-updates).
 
 | Preset | Dev servers | Client access | Linux deployment | Proxmox |
 | --- | --- | --- | --- | --- |
@@ -339,4 +388,4 @@ Unset the variable to use the embedded UI. The UI source code is available under
 
 Windows x64 and Linux x64 (Ubuntu under WSL2) have had local runtime checks. Linux ARM64 and the two macOS builds are cross-compiled previews awaiting hardware tests. The binaries are unsigned and have no Apple notarization. Compare archives against [SHA256SUMS.txt](releases/SHA256SUMS.txt).
 
-Docker management requires a running engine. GPU jobs have been tested with a simulated runtime. The drive has been checked with Linux FUSE. WinFsp, macOS mounting and remote multi-host deployments still require testing. Test providers, deployment and recovery on staging before production.
+Docker management requires a running engine. The CMS, Mailcow and GPU workflows have been checked with test adapters. Production mail delivery and public certificate issuance need staging tests. The drive has been checked with Linux FUSE. WinFsp, macOS mounting and remote multi-host deployments still require testing. Test providers, deployment and recovery on staging before production.

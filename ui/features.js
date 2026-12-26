@@ -118,7 +118,7 @@ window.serverusFeatures = ({
         .projects.map((p) => `<option ${p.name === active ? 'selected' : ''}>${esc(p.name)}</option>`)
         .join('')}</select></label>
         <span>${L.version} #${revision}</span>
-        ${site.running && !demo ? `<a class="inline" href="${esc(site.url)}" target="_blank" rel="noopener noreferrer">${L.viewSite} ${icon('external-link')}</a>` : ''}
+        ${site.running && site.url && !demo ? `<a class="inline" href="${esc(site.url)}" target="_blank" rel="noopener noreferrer">${L.viewSite} ${icon('external-link')}</a>` : ''}
         ${canEdit() ? btn('fx-upload', L.uploadFiles, 'upload') + btn('fx-new', L.newFile, 'plus', 'primary') : ''}
       </div>
       <div class="file-work">

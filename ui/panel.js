@@ -1,16 +1,18 @@
 window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   const $ = (s) => document.querySelector(s)
   const demo = document.documentElement.dataset.mode === 'demo'
+  const portal = document.documentElement.dataset.mode === 'portal'
   if (demo) window.demoStrings = L
   const shell = $('#shell'),
     modal = $('#modal')
-  const access = new URLSearchParams(location.hash.slice(1)).get('access')
+  const params = new URLSearchParams(location.hash.slice(1))
+  const access = params.get(portal ? 'invite' : 'access')
   if (access && !demo) {
     sessionStorage.setItem('serverus-access', access)
     history.replaceState(null, '', location.pathname)
   }
   window.addEventListener('hashchange', () => {
-    if (!demo && location.hash.startsWith('#access=')) location.reload()
+    if (!demo && location.hash.startsWith(portal ? '#invite=' : '#access=')) location.reload()
   })
   const onWindows = /Windows/.test(navigator.userAgent)
   let overview,
@@ -21,6 +23,10 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     dockerError = '',
     busy = false
   const pages = {
+    apps: ['blocks', L.appsNav],
+    onboarding: ['users', L.portalNav],
+    mail: ['user-round', L.mailNav],
+    publisher: ['shield-check', L.licenseNav],
     home: ['layout-dashboard', L.overview],
     sites: ['globe', L.sites],
     files: ['files', L.files],
@@ -92,7 +98,18 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
       (key === 'assistant' ||
         key === 'settings' ||
         key === 'api' ||
-        ['catalog', 'nodes', 'accounts', 'billing', 'hosting', 'backups'].includes(key) ||
+        [
+          'apps',
+          'onboarding',
+          'mail',
+          'publisher',
+          'catalog',
+          'nodes',
+          'accounts',
+          'billing',
+          'hosting',
+          'backups',
+        ].includes(key) ||
         enabled(key === 'databases' ? 'docker' : key)))
   document.documentElement.dataset.theme = localStorage.getItem('serverus-theme') || 'light'
 
@@ -116,6 +133,9 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     if (modal.open) modal.querySelector('.error').textContent = err.message
     else notify(err.message)
   }
+  function publicLogin() {
+    shell.innerHTML = `<div class="signin box">${logo}${picker}<h1>${L.clientArea}</h1>${workspace.signin()}<div class="buttons">${btn('biz-register', L.register, 'plus')}</div></div>`
+  }
   async function request(path, body, method) {
     if (demo) return simulate(path, body)
     const headers = {
@@ -131,7 +151,9 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     if (res.status === 401 && path !== 'signin') {
       sessionStorage.removeItem('serverus-access')
       modal.close()
-      shell.innerHTML = `<div class="signin box">${logo}${picker}<h1>${L.loginTitle}</h1>${workspace.signin()}<details><summary>${L.privateLink}</summary><p>${L.ownerLink}</p>${code('login', onWindows ? '.\\serverus.exe login' : './serverus login')}<p>${L.requestLink}</p></details></div>`
+      if (portal) publicLogin()
+      else
+        shell.innerHTML = `<div class="signin box">${logo}${picker}<h1>${L.loginTitle}</h1>${workspace.signin()}<details><summary>${L.privateLink}</summary><p>${L.ownerLink}</p>${code('login', onWindows ? '.\\serverus.exe login' : './serverus login')}<p>${L.requestLink}</p></details></div>`
       throw Error(L.loginTitle)
     }
     const text = await res.text()
@@ -144,6 +166,23 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     if (!res.ok) throw Error(data.error || L.failed)
     return data
   }
+  const commercial = window.serverusCommercial({
+    L,
+    locale,
+    btn,
+    small,
+    icon,
+    esc,
+    show,
+    done,
+    request,
+    size,
+    demo,
+    code,
+    when,
+    enabled,
+    onWindows,
+  })
   const workspace = window.serverusWorkspace({
     L,
     btn,
@@ -242,6 +281,12 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     overview = await request('overview')
     if (!Object.hasOwn(pages, current) || !canSee(current)) current = 'home'
     if (current === 'environments') environments = await request('environments')
+    if (portal)
+      for (const p of overview.projects) {
+        p.url = ''
+        p.httpsUrl = ''
+      }
+    await commercial.load(current)
     await workspace.load(current)
     await services.load(current)
     await ops.load(current)
@@ -266,7 +311,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
       .map(
         (p) => `<div class="row">
     <button class="identity" data-action="detail" data-name="${esc(p.name)}"><span class="badge">${icon('globe')}</span>
-    <span><b>${esc(p.name)}</b><small>${demo ? L.localSite : esc(p.url)}</small></span></button>
+    <span><b>${esc(p.name)}</b><small>${demo || portal ? L.localSite : esc(p.url)}</small></span></button>
     ${status(p.running)}<span class="size">${size(p.bytes)}</span><time>${when(p.created)}</time>
     ${small('detail', L.manageSite + ' ' + esc(p.name), 'chevron-right', p.name)}
   </div>`,
@@ -473,7 +518,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     shell.innerHTML = `<aside>${logo}
     <div class="node">${icon('monitor')}<div><b>${client ? L.mini : 'Serverus ' + ops.edition()}</b><small>${client ? esc(member ? member.org + ' / ' + member.username : overview.scope) : esc({ windows: 'Windows', linux: 'Linux', macos: 'macOS' }[overview.os] || overview.os)}</small></div><span></span></div>
     <nav>${nav('home')}${canSee('monitor') ? nav('monitor') : ''}${nav('sites')}${nav('files')}${canSee('cloud') ? nav('cloud') : ''}${canSee('gpu') ? nav('gpu') : ''}${canSee('environments') ? nav('environments') : ''}${canSee('docker') ? nav('databases') + nav('docker') : ''}${canSee('nodes') ? nav('nodes') : ''}${nav('log')}
-      ${!client ? `<h4>${L.management}</h4>${nav('accounts')}${nav('billing')}${nav('services')}${canSee('proxmox') ? nav('proxmox') : ''}${nav('hosting')}${nav('backups')}${nav('catalog')}${nav('assistant')}${nav('api')}${nav('settings')}` : canSee('services') ? nav('services') : ''}${canSee('security') ? nav('security') : ''}</nav>
+      ${!client ? `<h4>${L.management}</h4>${nav('accounts')}${nav('onboarding')}${nav('billing')}${nav('services')}${canSee('proxmox') ? nav('proxmox') : ''}${nav('hosting')}${nav('backups')}${nav('apps')}${nav('mail')}${nav('catalog')}${nav('assistant')}${nav('api')}${nav('settings')}` : canSee('services') ? nav('services') : ''}${canSee('security') ? nav('security') : ''}</nav>
     <div class="aside-foot">${demo && !client && document.documentElement.hasAttribute('data-provider') ? `<a href="../provider/">${icon('network')} ${L.providerDemo}</a>` : ''}${demo ? `<a href="../">${icon('arrow-left')} ${L.backToSite}</a>` : btn('logout', L.logout, 'log-out')}<small>Serverus v${esc(overview.version)}</small></div>
     </aside>
     <div class="workspace">
@@ -493,7 +538,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         ${member ? `<div class="demo-note">${esc(member.org)} / ${esc(member.username)} · ${L[member.role]} · ${esc(member.site)}</div>` : ''}<div class="title"><h1>${title}</h1>
           ${current === 'environments' ? btn('env-new', L.newEnv, 'plus', 'primary') : current === 'home' || current === 'sites' ? (client ? (canEdit() ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : '') : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
         </div>
-        ${{ cloud: workspace.cloud, gpu: workspace.gpu, security: workspace.security, services: services.services, assistant: services.assistant, catalog: ops.catalog, monitor: ops.metrics, proxmox: ops.virtual, accounts: hosted.accounts, billing: hosted.billing, hosting: () => hosted.hosting() + services.dns() + ops.deploy(), backups: () => ops.schedule() + hosted.backups(), home, files: features.files, nodes: () => services.nodes() + features.nodes(), databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: () => dockerPage() + services.setup(), api: apiPage, settings }[current]()}
+        ${{ apps: commercial.render, mail: commercial.render, onboarding: commercial.render, publisher: commercial.render, cloud: workspace.cloud, gpu: workspace.gpu, security: workspace.security, services: services.services, assistant: services.assistant, catalog: () => '<div class="buttons app-tabs">' + btn('go', L.appsNav, 'blocks', '', 'apps') + btn('go', L.licenseNav, 'shield-check', '', 'publisher') + '</div>' + ops.catalog(), monitor: ops.metrics, proxmox: ops.virtual, accounts: hosted.accounts, billing: hosted.billing, hosting: () => hosted.hosting() + services.dns() + ops.deploy(), backups: () => ops.schedule() + hosted.backups(), home, files: features.files, nodes: () => services.nodes() + features.nodes(), databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: () => dockerPage() + services.setup(), api: apiPage, settings }[current]()}
       </main>
     </div><button class="shade" data-action="menu" aria-label="${L.closeMenu}"></button>`
     if (current === 'api' && enabled('mcp')) config()
@@ -524,7 +569,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
       n,
       `<div class="info">${status(p.running)}<p>${L.version} #${p.revision} · ${when(p.created)}</p>
     <p>${L.files} — ${p.files} · ${size(p.bytes)}</p>
-    ${demo ? `<p>${L.noUrl}</p>` : p.running ? `<a class="inline" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.url)} ${icon('external-link')}</a>` : ''}</div>
+    ${portal ? `` : demo ? `<p>${L.noUrl}</p>` : p.running ? `<a class="inline" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.url)} ${icon('external-link')}</a>` : ''}</div>
     ${p.httpsUrl && !demo ? `<div class="site-tls">${p.running ? `<a class="inline" href="${esc(p.httpsUrl)}" target="_blank" rel="noopener noreferrer">${esc(p.httpsUrl)} ${icon('lock-keyhole')}</a>` : ''}<p>${L.localTls}</p>${btn('fx-cert', L.certificate, 'download', '', n)}</div>` : ''}
     <div class="buttons">${canEdit() ? btn('update', L.updateSite, 'upload', 'primary', n) : ''}${btn('file-open', L.files, 'files', '', n)}${canControl() ? toggle : ''}
     ${canControl() && p.rollback ? btn('rollback', L.rollback, 'rotate-ccw', '', n) : ''}</div>
@@ -600,6 +645,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     submit.disabled = true
     submit.textContent = L.wait
     try {
+      if (form.id.startsWith('biz-')) return await commercial.submit(form)
       if (form.id.startsWith('ws-')) return await workspace.submit(form)
       if (form.id.startsWith('svc-')) return await services.submit(form)
       if (form.id.startsWith('op-')) return await ops.submit(form)
@@ -656,6 +702,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     }
   })
   async function act(a, n) {
+    if (a.startsWith('biz-')) return commercial.act(a, n)
     if (a.startsWith('ws-')) return workspace.act(a, n)
     if (a.startsWith('svc-')) return services.act(a, n)
     if (a.startsWith('op-')) return ops.act(a, n)
@@ -791,6 +838,11 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') shell.classList.remove('expanded')
   })
+  if (portal && sessionStorage.getItem('serverus-access')?.startsWith('svuser-')) {
+    shell.innerHTML = `<div class="signin box">${logo}${picker}<h1>${L.twoFactor}</h1><p>${L.authHelp}</p>${btn('ws-begin', L.configure, 'key-round', 'primary')}${btn('logout', L.cancel)}</div>`
+    workspace.act('ws-begin').catch(fail)
+    return
+  }
   refresh().catch((e) => {
     if ($('.loading'))
       shell.innerHTML = `<div class="signin box">${logo}${picker}<p>${L.offline}</p>${btn('refresh', L.refresh, 'refresh-cw')}</div>`

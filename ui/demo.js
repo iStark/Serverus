@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.7.0',
+    version: '0.8.0',
     scope: null,
     containers: [
       {
@@ -42,7 +42,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.7.0'
+  db.version = '0.8.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -50,6 +50,88 @@ function simulate(path, body) {
   for (const key of ['monitor', 'proxmox', 'deploy', 'snapshots']) db.modules[key] ??= true
   if (['metrics', 'proxmox', 'archives', 'editions', 'deploy'].includes(area) && scope)
     throw Error(L.ownerOnly)
+  if (scope && ['publisher', 'apps', 'onboarding', 'mail'].includes(area)) throw Error(L.ownerOnly)
+  if (area === 'publisher')
+    return {
+      instance: 'demo-eu-01',
+      edition: 'provider',
+      expires: Math.floor(Date.now() / 1000) + 86400 * 120,
+      target: 'windows-x86_64',
+      version: db.version,
+      updates: true,
+    }
+  if (area === 'apps') {
+    const rows = (db.cms ??= [
+      { name: 'studio-blog', project: 'serverus-a1234', kind: 'wordpress', state: 'running', port: 18712 },
+    ])
+    if (!body) return { instances: rows }
+    const instance = rows.find((i) => i.name === body.name)
+    if (body.action === 'install') {
+      if (!/^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/.test(body.name)) throw Error(L.invalidName)
+      if (instance) throw Error(L.duplicateProject)
+      rows.push({ ...body, project: 'serverus-' + body.name, state: 'running', port: 18713 + rows.length })
+    } else if (body.action === 'remove') db.cms = rows.filter((i) => i !== instance)
+    else instance.state = body.action === 'stop' ? 'stopped' : 'running'
+    save()
+    return { ok: true }
+  }
+  if (area === 'mail') {
+    const boxes = (db.mailboxes ??= [
+      { domain: 'studio.example.org', user: 'team', active: true, bytes: 1024 ** 3, used: 32521405 },
+    ])
+    if (!body) return { domains: ['studio.example.org'], mailboxes: boxes }
+    const item = boxes.find((m) => m.user === body.user && m.domain === body.domain)
+    if (body.action === 'enable') item.active = body.enabled
+    else {
+      if (item) throw Error(L.mailError)
+      boxes.push({ domain: body.domain, user: body.user, active: true, bytes: body.mib * 1048576, used: 0 })
+    }
+    save()
+    return { email: body.user + '@' + body.domain, password: 'demo-only' }
+  }
+  if (area === 'registration') {
+    const d = db.portal
+    const plans = (
+      db.accounts?.plans || [
+        { name: 'start', mib: 32, cents: 900 },
+        { name: 'business', mib: 160, cents: 2900 },
+      ]
+    ).filter((p) => d?.published.includes(p.name))
+    if (!body) return { plans }
+    if (!d.requests.some((r) => r.email === 'demo@example.org')) {
+      d.requests.push({
+        id: Date.now(),
+        plan: body.plan,
+        email: 'demo@example.org',
+        created: Math.floor(Date.now() / 1000),
+      })
+      save()
+    }
+    return { ok: true }
+  }
+  if (area === 'onboarding') {
+    const d = (db.portal ??= {
+      published: ['start'],
+      requests: [
+        { email: 'alex@example.org', plan: 'start', id: 1, created: Math.floor(Date.now() / 1000) - 2700 },
+      ],
+      sites: [{ site: 'docs', org: 'green-labs', plan: 'start' }],
+    })
+    if (!body) {
+      save()
+      return {
+        ...d,
+        plans: db.accounts?.plans.map((p) => p.name) || ['start', 'business'],
+        url: 'https://clients.example.org/',
+        caddy: 'clients.example.org {\n    reverse_proxy 127.0.0.1:8788\n}',
+      }
+    }
+    if (body.action === 'publish')
+      d.published = body.enabled ? [...d.published, body.plan] : d.published.filter((p) => p !== body.plan)
+    else d.requests = d.requests.filter((r) => r.id !== body.id)
+    save()
+    return { url: 'https://clients.example.org/#invite=demo-only' }
+  }
   if (area === 'security') return { login: 'demo-owner' }
   if (area === 'cloud') {
     if (scope) throw Error(L.ownerOnly)
@@ -576,7 +658,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.7.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.8.0', os: 'Linux' }
   }
 
   if (area === 'environments') {

@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.7.0",
-    "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders. Owner setup and member links expire upon TOTP enrollment. Use the resulting session bearer for browser access. The local OS owner session remains available for CLI and MCP."
+    "version": "0.8.0",
+    "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders. Owner setup and member links expire upon TOTP enrollment. Use the resulting session bearer for browser access. The local OS owner session remains available for CLI and MCP. The optional client portal listens on a separate loopback port behind HTTPS. Send browser requests to the configured HTTPS origin. It only accepts named members and offers a subset of the local API. An invitation authorizes TOTP enrollment only on that listener."
   },
   "servers": [
     {
@@ -146,7 +146,21 @@
             "description": "Invalid JSON structure"
           }
         }
-      }
+      },
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8787/api/v1"
+        },
+        {
+          "url": "https://{portal}/api/v1",
+          "description": "Optional client portal",
+          "variables": {
+            "portal": {
+              "default": "clients.example.org"
+            }
+          }
+        }
+      ]
     },
     "/projects/{name}": {
       "put": {
@@ -221,7 +235,21 @@
             "description": "Invalid JSON structure"
           }
         }
-      }
+      },
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8787/api/v1"
+        },
+        {
+          "url": "https://{portal}/api/v1",
+          "description": "Optional client portal",
+          "variables": {
+            "portal": {
+              "default": "clients.example.org"
+            }
+          }
+        }
+      ]
     },
     "/projects/{name}/{action}": {
       "post": {
@@ -306,7 +334,21 @@
             "description": "Invalid JSON structure"
           }
         }
-      }
+      },
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8787/api/v1"
+        },
+        {
+          "url": "https://{portal}/api/v1",
+          "description": "Optional client portal",
+          "variables": {
+            "portal": {
+              "default": "clients.example.org"
+            }
+          }
+        }
+      ]
     },
     "/containers": {
       "get": {
@@ -1141,7 +1183,21 @@
             }
           }
         ]
-      }
+      },
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8787/api/v1"
+        },
+        {
+          "url": "https://{portal}/api/v1",
+          "description": "Optional client portal",
+          "variables": {
+            "portal": {
+              "default": "clients.example.org"
+            }
+          }
+        }
+      ]
     },
     "/certificates/{name}": {
       "get": {
@@ -4015,7 +4071,21 @@
             "description": "Invalid JSON structure"
           }
         }
-      }
+      },
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8787/api/v1"
+        },
+        {
+          "url": "https://{portal}/api/v1",
+          "description": "Optional client portal",
+          "variables": {
+            "portal": {
+              "default": "clients.example.org"
+            }
+          }
+        }
+      ]
     },
     "/payments": {
       "post": {
@@ -4108,7 +4178,21 @@
             "description": "Invalid JSON structure"
           }
         }
-      }
+      },
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8787/api/v1"
+        },
+        {
+          "url": "https://{portal}/api/v1",
+          "description": "Optional client portal",
+          "variables": {
+            "portal": {
+              "default": "clients.example.org"
+            }
+          }
+        }
+      ]
     },
     "/signin": {
       "post": {
@@ -4188,7 +4272,21 @@
           }
         },
         "security": []
-      }
+      },
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8787/api/v1"
+        },
+        {
+          "url": "https://{portal}/api/v1",
+          "description": "Optional client portal",
+          "variables": {
+            "portal": {
+              "default": "clients.example.org"
+            }
+          }
+        }
+      ]
     },
     "/security": {
       "get": {
@@ -4392,7 +4490,21 @@
             "description": "Invalid JSON structure"
           }
         }
-      }
+      },
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8787/api/v1"
+        },
+        {
+          "url": "https://{portal}/api/v1",
+          "description": "Optional client portal",
+          "variables": {
+            "portal": {
+              "default": "clients.example.org"
+            }
+          }
+        }
+      ]
     },
     "/cloud": {
       "get": {
@@ -5045,6 +5157,873 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8787/api/v1"
+        },
+        {
+          "url": "https://{portal}/api/v1",
+          "description": "Optional client portal",
+          "variables": {
+            "portal": {
+              "default": "clients.example.org"
+            }
+          }
+        }
+      ]
+    },
+    "/registration": {
+      "servers": [
+        {
+          "url": "https://{portal}/api/v1",
+          "description": "Optional client portal",
+          "variables": {
+            "portal": {
+              "default": "clients.example.org"
+            }
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listPublicPlans",
+        "summary": "List plans available for registration",
+        "description": "Only published plans are visible. Sharing must be enabled.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Plan"
+                      }
+                    }
+                  },
+                  "required": [
+                    "plans"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "security": []
+      },
+      "post": {
+        "operationId": "requestRegistration",
+        "summary": "Request a client invitation",
+        "description": "The provider reviews the request and verifies contact details separately. A request grants no access. Matching email addresses are deduplicated.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  },
+                  "plan": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                  }
+                },
+                "required": [
+                  "email",
+                  "plan"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "security": []
+      }
+    },
+    "/onboarding": {
+      "get": {
+        "operationId": "clientApplications",
+        "summary": "List registration requests and portal configuration",
+        "description": "Owner only. Returns published and available plans, eligible sites and the Caddy snippet for an optional HTTPS client portal.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "caddy": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "published": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "sites": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "site": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "org": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "plan": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          }
+                        },
+                        "required": [
+                          "site",
+                          "org",
+                          "plan"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "requests": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "email": {
+                            "type": "string",
+                            "format": "email",
+                            "maxLength": 254
+                          },
+                          "plan": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "created": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "email",
+                          "plan",
+                          "created"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "caddy",
+                    "plans",
+                    "published",
+                    "sites",
+                    "requests"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "reviewApplication",
+        "summary": "Publish plans and review client applications",
+        "description": "Owner only. Approval requires a site on the requested plan with no members. Deliver the link privately to the verified applicant. It creates an editor with no billing rights and expires after 24 hours or enrollment.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "publish"
+                        ]
+                      },
+                      "plan": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "plan",
+                      "enabled"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "reject"
+                        ]
+                      },
+                      "id": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "approve"
+                        ]
+                      },
+                      "id": {
+                        "type": "integer"
+                      },
+                      "username": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id",
+                      "username",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Success"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string",
+                          "format": "password"
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/apps": {
+      "get": {
+        "operationId": "listApplications",
+        "summary": "List local CMS instances",
+        "description": "Owner only. The state records the last Compose action. Ports are bound to loopback.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "instances": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "wordpress",
+                              "joomla"
+                            ]
+                          },
+                          "port": {
+                            "type": "integer"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "running",
+                              "stopped",
+                              "failed"
+                            ]
+                          },
+                          "project": {
+                            "type": "string"
+                          },
+                          "created": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "kind",
+                          "port",
+                          "state",
+                          "project",
+                          "created"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "instances"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "manageApplication",
+        "summary": "Install or manage a CMS and its database",
+        "description": "Owner only. Requires local Docker Compose. Complete setup in the browser. Removal keeps named volumes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "install"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "wordpress",
+                          "joomla"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name",
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "start"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "stop"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "remove"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/mail": {
+      "get": {
+        "operationId": "listMailboxes",
+        "summary": "List managed Mailcow domains and mailboxes",
+        "description": "Owner only. Statistics are in bytes. An unconfigured connector returns empty lists.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "domains": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "mailboxes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "domain": {
+                            "type": "string"
+                          },
+                          "user": {
+                            "type": "string"
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "used": {
+                            "type": "integer"
+                          },
+                          "bytes": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "domain",
+                          "user",
+                          "active",
+                          "used",
+                          "bytes"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "domains",
+                    "mailboxes"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "manageMailbox",
+        "summary": "Create a mailbox or change its active state",
+        "description": "Owner only. Requires an existing Mailcow installation and private mailcow.json. The generated password is returned once.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "create"
+                        ]
+                      },
+                      "domain": {
+                        "type": "string"
+                      },
+                      "user": {
+                        "type": "string"
+                      },
+                      "mib": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1048576
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "domain",
+                      "user",
+                      "mib"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "enable"
+                        ]
+                      },
+                      "domain": {
+                        "type": "string"
+                      },
+                      "user": {
+                        "type": "string"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "domain",
+                      "user",
+                      "enabled"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Success"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "email": {
+                          "type": "string",
+                          "format": "email",
+                          "maxLength": 254
+                        },
+                        "password": {
+                          "type": "string",
+                          "format": "password"
+                        }
+                      },
+                      "required": [
+                        "email",
+                        "password"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/publisher": {
+      "get": {
+        "operationId": "publisherStatus",
+        "summary": "Check license and update configuration",
+        "description": "Owner only. Returns the instance identifier, license status and presence of updates.json. Only the local CLI installs software updates.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "instance": {
+                      "type": "string"
+                    },
+                    "edition": {
+                      "type": "string",
+                      "enum": [
+                        "server",
+                        "provider",
+                        "preview",
+                        "invalid"
+                      ]
+                    },
+                    "expires": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "updates": {
+                      "type": "boolean"
+                    },
+                    "target": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "instance",
+                    "edition",
+                    "expires",
+                    "updates",
+                    "target",
+                    "version"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
