@@ -398,7 +398,26 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     </div><p class="muted">${L.containerScope}</p>`
   }
 
+  const runtimeManager = window.serverusRuntime({
+    L,
+    $,
+    esc,
+    btn,
+    small,
+    show,
+    done,
+    request,
+    refresh,
+    code,
+    get: () => environments,
+    demo,
+    editor: envEditor,
+  })
   const stacks = {
+    node: 'Node.js',
+    php83: 'PHP 8.3',
+    php84: 'PHP 8.4',
+    php85: 'PHP 8.5',
     php: 'PHP',
     'nginx-php': 'Nginx + PHP',
     'apache-php': 'Apache + PHP',
@@ -407,11 +426,11 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   }
   function environmentsPage() {
     const { servers, tools } = environments
-    return `<section class="runtime-grid">${tools
+    return `<section class="runtime-grid">${[...tools, { tool: 'node', ready: environments.node }]
       .map(
         ({ tool, version, ready, download }) => `
       <button class="runtime-card" data-action="env-new" data-name="${esc(tool)}">
-        <span class="runtime-icon">${icon({ php: 'file-code', nginx: 'server', apache: 'layers' }[tool])}</span>
+        <span class="runtime-icon">${icon({ php: 'file-code', node: 'terminal', nginx: 'server', apache: 'layers' }[tool])}</span>
         <span class="runtime-info"><b>${stacks[tool]}</b>${version ? `<span>${esc(version)}</span>` : ''}</span>
         ${icon('plus')}<small>${ready ? L.envReady : download ? L.onDemand : L.unavailable}</small>
       </button>`,
@@ -423,11 +442,11 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
           ? servers
               .map(
                 (row) => `<div class="dev-row">
-      <div class="dev-name"><b>${esc(row.name)}</b><small>${esc(stacks[row.runtime])}</small></div>
+      <div class="dev-name"><b>${esc(row.name)}</b><small>${esc(stacks[row.runtime])} ${runtimeManager.detail(row)}</small></div>
       ${status(row.running)}
-      <div class="dev-address">${row.running && !demo ? `<a href="${esc(row.url)}" class="inline" rel="noopener noreferrer" target="_blank">${esc(row.url)} ${icon('external-link')}</a>` : `<small>${demo ? L.demo : esc(row.path)}</small>`}</div>
-      <div class="tools">${!demo ? small('env-folder', L.folderOpen, 'folder-open', row.name) : ''}
-      ${row.running ? btn('env-stop', L.stop, 'square', '', row.name) : btn('env-start', L.start, 'play', '', row.name) + small('env-confirm', L.archive, 'box', row.name)}</div>
+      <div class="dev-address">${row.running && !demo ? `<a href="${esc(row.url)}" class="inline" rel="noopener noreferrer" target="_blank">${esc(row.url)} ${icon('external-link')}</a>${row.httpsUrl ? `<a class="inline" rel="noopener noreferrer" target="_blank" href="${esc(row.httpsUrl)}">${esc(row.httpsUrl)} ${icon('external-link')}</a>` : ''}` : `<small>${demo ? L.demo : esc(row.path)}</small>`}</div>
+      <div class="tools">${runtimeManager.actions(row)}${row.httpsUrl && !demo ? small('rt-cert', L.certificate, 'shield-check', row.name) : ''}${!demo ? small('env-folder', L.folderOpen, 'folder-open', row.name) : ''}
+      ${row.running || row.activeServices ? btn('env-stop', L.stop, 'square', '', row.name) : btn('env-start', L.start, 'play', '', row.name) + small('env-confirm', L.archive, 'box', row.name)}</div>
       </div>`,
               )
               .join('')
@@ -439,18 +458,19 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
       <p>${L.envHelp}</p>${code('dev-command', (onWindows ? '.\\serverus.exe' : './serverus') + ' dev ./public --runtime nginx-php')}
       <p>${demo ? L.envDemo : L.envTrust}</p></section>`
   }
-  function envEditor(stack) {
+  function envEditor(stack, preset = {}) {
     show(
       L.newEnv,
       `<form id="env-form">
       <label>${L.projectName}<input required maxlength="48" autocomplete="off" name="project" placeholder="my-app"></label>
       <label>${L.envRuntime}<select name="runtime">${Object.entries(stacks)
+        .filter(([k]) => !/^php\d/.test(k))
         .map(
           ([id, title]) =>
-            `<option value="${id}" ${id === stack ? 'selected' : ''}>${title}${id === 'php' ? ' · ' + L.envDev : id.includes('-') ? '' : ' · ' + L.envStatic}</option>`,
+            `<option value="${id}" ${id === stack ? 'selected' : ''}>${title}${id === 'php' ? ' · ' + L.envDev : id.includes('-') || id === 'node' ? '' : ' · ' + L.envStatic}</option>`,
         )
         .join('')}</select></label>
-      <div id="env-plan"></div><p>${L.envSample}</p><p>${demo ? L.envDemo : L.envTrust}</p>
+      ${runtimeManager.options(preset, true)}<div id="env-plan"></div><p>${L.envSample}</p><p>${demo ? L.envDemo : L.envTrust}</p>
       <div class="buttons"><button class="btn primary">${L.createStart}</button>${btn('close', L.cancel)}</div></form>`,
     )
     envPlan()
@@ -458,7 +478,20 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   function envPlan() {
     const form = $('#env-form')
     const needed = form.elements.runtime.value.split('-')
-    const deps = environments.tools.filter((t) => needed.includes(t.tool))
+    runtimeManager.toggle(needed.includes('php'))
+    const { engine, php } = runtimeManager.settings(form)
+    const deps =
+      engine === 'docker'
+        ? []
+        : needed
+            .map((k) =>
+              k === 'node'
+                ? { tool: 'node', ready: environments.node }
+                : k === 'php' && php
+                  ? environments.phpVersions.find((t) => t.tool === 'php' + php.replace('.', ''))
+                  : environments.tools.find((t) => t.tool === k),
+            )
+            .filter(Boolean)
     const missing = deps.some((t) => !t.ready && !t.download)
     $('#env-plan').innerHTML =
       deps
@@ -496,6 +529,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     <p>${L.assistantSetupText}</p>
     <label>${L.projectName}<input id="mcp-name" value="${esc(overview.profile?.project || overview.projects[0]?.name || 'studio')}" required maxlength="48"></label>
     <label class="check"><input type="checkbox" id="allow">${L.allowUpdate}</label>
+    ${enabled('environments') ? `<label class="check"><input type="checkbox" id="allow-runtime">${L.rtAllow}</label>` : ''}
     ${code('config', '')}
     <p>${L.toolHelp}</p><p>${L.mcpExtra}</p></div>`
     return (
@@ -509,6 +543,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     const name = $('#mcp-name').value
     const args = ['mcp', '--project', name]
     if ($('#allow').checked) args.push('--allow-update')
+    if ($('#allow-runtime')?.checked) args.push('--allow-runtime')
     $('#config').textContent = validName(name)
       ? JSON.stringify({ mcpServers: { serverus: { ...mcpTransport, args } } }, null, 2)
       : L.slugHelp
@@ -558,7 +593,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
             : ''
         }
         ${member ? `<div class="demo-note">${esc(member.org)} / ${esc(member.username)} · ${L[member.role]} · ${esc(member.site)}</div>` : ''}<div class="title"><h1>${title}</h1>
-          ${current === 'environments' ? btn('env-new', L.newEnv, 'plus', 'primary') : current === 'home' || current === 'sites' ? (client ? (canEdit() ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : '') : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
+          ${current === 'environments' ? btn('rt-catalog', L.rtManager, 'blocks') + btn('env-new', L.newEnv, 'plus', 'primary') : current === 'home' || current === 'sites' ? (client ? (canEdit() ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : '') : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
         </div>
         ${{ apps: commercial.render, mail: commercial.render, onboarding: commercial.render, publisher: commercial.render, cloud: workspace.cloud, gpu: workspace.gpu, security: workspace.security, services: services.services, assistant: services.assistant, catalog: () => '<div class="buttons app-tabs">' + btn('go', L.appsNav, 'blocks', '', 'apps') + btn('go', L.licenseNav, 'shield-check', '', 'publisher') + '</div>' + ops.catalog(), monitor: ops.metrics, proxmox: ops.virtual, accounts: hosted.accounts, billing: hosted.billing, hosting: () => hosted.hosting() + services.dns() + ops.deploy(), backups: () => ops.schedule() + hosted.backups(), home, files: features.files, nodes: () => services.nodes() + features.nodes(), databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: () => dockerPage() + services.setup(), api: apiPage, settings }[current]()}
       </main>
@@ -667,6 +702,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     submit.disabled = true
     submit.textContent = L.wait
     try {
+      if (form.id === 'rt-form') return await runtimeManager.submit(form)
       if (form.id.startsWith('biz-')) return await commercial.submit(form)
       if (form.id.startsWith('ws-')) return await workspace.submit(form)
       if (form.id.startsWith('svc-')) return await services.submit(form)
@@ -683,7 +719,12 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
       } else if (form.id === 'env-form') {
         const name = form.elements.project.value.trim()
         if (!validName(name)) throw Error(L.invalidName)
-        await request('environments', { name, runtime: form.elements.runtime.value })
+        await request('environments', {
+          name,
+          runtime: form.elements.runtime.value,
+          config: runtimeManager.settings(form),
+          services: new FormData(form).getAll('services'),
+        })
         await envStart(name)
       } else if (form.id === 'docker-form') {
         const name = form.elements.container.value.trim()
@@ -702,12 +743,12 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   document.addEventListener('input', (e) => {
     const el = e.target
     if (el.id === 'file-project') features.choose(el.value).catch(fail)
-    if (el.name === 'runtime') envPlan()
+    if (el.form?.id === 'env-form' && ['runtime', 'php', 'engine'].includes(el.name)) envPlan()
     if (el.id === 'query') {
       const filtered = overview.projects.filter((p) => p.name.includes(el.value.trim().toLowerCase()))
       $('#results').innerHTML = filtered.length ? siteTable(filtered) : `<p class="note">${L.noMatches}</p>`
     }
-    if (el.id === 'allow' || el.id === 'mcp-name') config()
+    if (el.id === 'allow-runtime' || el.id === 'allow' || el.id === 'mcp-name') config()
     if (el.id === 'source') {
       $('#html-area').hidden = el.value !== 'html'
       $('#folder-area').hidden = el.value === 'html'
@@ -724,6 +765,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     }
   })
   async function act(a, n) {
+    if (a.startsWith('rt-')) return runtimeManager.act(a, n)
     if (a.startsWith('first-')) return wizard.act(a.slice(6), n)
     if (a.startsWith('biz-')) return commercial.act(a, n)
     if (a.startsWith('ws-')) return workspace.act(a, n)

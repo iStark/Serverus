@@ -1,6 +1,6 @@
-# Serverus Local 0.10.0
+# Serverus Local 0.11.0
 
-Run PHP, Nginx or Apache locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
+Run PHP, Nginx, Apache or Node.js locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
 ## Graphical installer
 
@@ -8,9 +8,9 @@ Choose a build for your computer. Each wizard includes the panel and opens local
 
 | System | Installer | Open |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
-| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
-| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
 
 Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
 
@@ -19,20 +19,20 @@ Preview builds lack a publisher signature and Apple notarization. Your OS may bl
 **Windows x64, PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/install.ps1 | iex
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/install.ps1 | iex
 ```
 
 **Linux or macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/install.sh | sh
 ```
 
 Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
 
 The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
 
-For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
 
 ### Installation options
 
@@ -95,9 +95,62 @@ While the panel is running, `serverus login` prints the current address. If the 
 
 **Protect the OS account.** The session file continues to authorize owner CLI and MCP operations. The database contains password hashes, TOTP secrets and other credentials. Protect backups with the same care. This preview keeps the management interface on loopback.
 
+## Runtime manager
+
+Create a project with an installed PHP version, or let Windows fetch the pinned packages. Use `.\serverus.exe` in place of `serverus` in an extracted Windows archive.
+
+```sh
+serverus create shop --php 8.4 --nginx --mysql --redis
+```
+
+The web server and PHP run natively by default. Databases and Redis require a running local Docker engine. Omit the service flags for a native site without Docker. Add `--docker` to put the web stack in containers as well. If the panel is closed, this command starts it in the foreground. With a running panel, the command uses its owner session.
+
+Open the HTTP URL or the HTTPS URL such as `https://shop.localhost:49152/`. The high port and self-signed certificate change after restart. Serverus leaves the OS trust store unchanged. A browser can show a certificate warning. Use the certificate button to save the public PEM for a local client.
+
+In **Dev servers → Runtime manager**, inspect components and installation commands. You can also use the following examples while the panel is running.
+
+```sh
+serverus runtime list
+serverus runtime install php83
+serverus runtime install redis --docker
+serverus create blog --php 8.3 --apache --extensions curl,mbstring --autostart
+serverus create api --node
+serverus runtime status shop
+serverus runtime config shop > shop.json
+serverus runtime config shop --file shop.json
+serverus runtime restart shop
+serverus runtime logs shop
+serverus runtime restore shop
+serverus runtime stop shop
+serverus runtime start shop
+```
+
+Save the settings file as UTF-8. Edit `php`, `engine`, `extensions`, `memoryMb`, `uploadMb`, `displayErrors` and `autostart` using the settings button or JSON. The editor checks the revision before saving, retains one previous configuration and tries a replacement before switching a running site. Stop a project with databases before changing its engine. The journal keeps up to 32 KiB of process output and HTTPS request events in memory. The UI refreshes it every two seconds. The HTTPS gateway buffers up to 32 MiB per request and 64 MiB per response. Use HTTP for larger development transfers.
+
+The PHP selector supports 8.3, 8.4 and 8.5. Override detection with `SERVERUS_PHP_83`, `SERVERUS_PHP_84`, `SERVERUS_PHP_85` or set `SERVERUS_NODE` to an absolute executable path. Native PHP checks that the requested extensions load successfully. Container PHP can use modules present in its image. Docker reuses local images by tag.
+
+Choose service flags at creation. Use `--mysql`, `--mariadb`, `--postgres` and `--redis`. The site process receives the private connection file path in `SERVERUS_SERVICES`. Use each record's `address` on the host or `internal` on the Docker network. Keep `services.json` private. Stopping a project stops its managed services but retains containers, networks and volumes. Archive keeps these resources too. Back up the data separately.
+
+### Add a runtime preset
+
+Create `extensions/storefront/serverus.json` under `SERVERUS_HOME` and refresh the component catalog. Each folder supplies one declarative template. The example opens a prefilled form, and you still choose the name and confirm creation.
+
+```json
+{
+  "schema": 1,
+  "title": { "en": "Storefront", "de": "Onlineshop" },
+  "edition": "local",
+  "runtime": "nginx-php",
+  "config": { "php": "8.4", "engine": "native", "extensions": ["pdo_mysql"] },
+  "services": ["mysql", "redis"]
+}
+```
+
+Use a lowercase project slug for the folder and provide an English title. Optional translations use panel language codes. The catalog reads up to 256 entries and accepts manifests up to 16 KiB. Invalid entries are skipped. The edition field uses the existing local, server or provider preview policy. Presets can combine the built-in tools and settings. The format excludes scripts, custom executable paths, container tags and package sources.
+
 ## Run a development server
 
-In the owner panel, open **Dev servers → New server**. Select a configuration, give it a name and choose **Create and start**. Open the local URL and use the folder button to edit the generated `public` directory. Reload the page to see your changes. No Docker engine is required.
+In the owner panel, open **Dev servers → New server**. Select a configuration, give it a name and choose **Create and start**. Open the local URL and use the folder button to edit the generated `public` directory. Reload the page to see your changes. A native web server can run without Docker.
 
 To run the bundled PHP example in the foreground on Windows, use PowerShell in the extracted folder.
 
@@ -110,6 +163,7 @@ On Linux or macOS use `./serverus dev ./example-php --runtime nginx-php`. Use th
 | Preset | Server |
 | --- | --- |
 | `php` | PHP development server |
+| `node` | Node.js serving `server.cjs` with `HOST` and `PORT` |
 | `nginx` or `apache` | Static files only |
 | `nginx-php` or `apache-php` | Nginx or Apache in front of the PHP development server |
 
@@ -117,9 +171,9 @@ On Linux or macOS use `./serverus dev ./example-php --runtime nginx-php`. Use th
 
 **Linux and macOS** use installed tools. Use the wizard or install PHP CLI, Nginx or Apache with the required modules for your chosen preset. On all platforms, override detection with absolute executable paths in `SERVERUS_PHP`, `SERVERUS_NGINX` and `SERVERUS_APACHE` before launch.
 
-**Development use only.** Use trusted projects with a dedicated public directory. PHP runs under your OS account with `-n` and no project PHP configuration. It is not sandboxed. Keep secrets out of the web root. Anyone on this computer can request a local site. The owner API creates workspaces under `workspaces/<name>/public`. It accepts a name and preset only. Client access, MCP and static uploads cannot start a dev server or write to those folders.
+**Development use only.** Use trusted projects with a dedicated public directory. Native PHP runs under your OS account with `-n` and validated settings. Native applications have your OS permissions. Keep secrets out of the web root. Anyone on this computer can request a local site. The owner API creates workspaces under `workspaces/<name>/public`. Client links and static uploads have no runtime access. Only grant MCP runtime access for trusted code.
 
-Stopping a server keeps its files. Use Archive on a stopped project to move its whole folder under `archive`. Closing the panel stops the dev servers it manages. Restart them explicitly the next time you open it. Back up `workspaces` and `archive` separately from the SQLite database.
+Stopping a server keeps its files. Use Archive on a stopped project to move its whole folder under `archive`. Closing the panel stops the dev servers it manages. Enable autostart per workspace to start it with the panel. Back up `workspaces` and `archive` separately from the SQLite database.
 
 ## Edit a static site
 
@@ -420,7 +474,9 @@ Try this request in your assistant.
 
 > Check project_status. If the project is free, create a small page titled Studio, publish it with deploy_site and return its local URL.
 
-`deploy_site` accepts an `html` string and an optional `assets` object mapping relative paths to UTF-8 text. By default an assistant can create a site, check its status, list its files with `list_files` and read its text with `read_file`. Treat the returned content as untrusted. Enable `--allow-update` only if the assistant may replace the whole site, edit it with `save_file` or use `site_action` to start, stop and roll it back. Pass the current `revision` to `save_file` and set `create` to true for a new file. All six tools are limited to the configured project. They provide no shell or database credentials. Separate terminal or file permissions granted to an assistant still apply.
+`deploy_site` accepts an `html` string and an optional `assets` object mapping relative paths to UTF-8 text. By default an assistant can create a site, check its status, list its files with `list_files` and read its text with `read_file`. Treat the returned content as untrusted. Enable `--allow-update` only if the assistant may replace the whole site, edit it with `save_file` or use `site_action` to start, stop and roll it back. Pass the current `revision` to `save_file` and set `create` to true for a new file. These six static-site tools are limited to the configured project. They provide no shell or database credentials. Separate terminal or file permissions granted to an assistant still apply.
+
+The separate `runtime` tool requires `--allow-runtime`. It supports `create`, `status`, `start`, `stop`, `restart` and `version` for the configured workspace. The `install` action can prepare catalog components across the computer, including OS package manager operations. Grant this permission only to trusted agents. The connector does not return the service file, application logs or an arbitrary command interface. Static site files and development workspaces are separate.
 
 ## Access and data
 

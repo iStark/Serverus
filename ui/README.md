@@ -1,10 +1,14 @@
 # Serverus UI
 
-The browser client uses plain HTML, CSS and JavaScript. There is no build step. `index.html` loads `i18n.js`, `services.js`, `commercial.js`, `workspace.js`, `ops.js`, `hosting.js`, `features.js`, `first-run.js` and `panel.js` in that order. The client calls the REST API on the same origin. See `assets/base.css` for shared colors, typography, buttons and dialogs. Panel layout lives in `panel.css`.
+The browser client uses plain HTML, CSS and JavaScript. There is no build step. `index.html` loads `i18n.js`, `services.js`, `commercial.js`, `workspace.js`, `ops.js`, `hosting.js`, `features.js`, `first-run.js`, `runtime.js` and `panel.js` in that order. The client calls the REST API on the same origin. See `assets/base.css` for shared colors, typography, buttons and dialogs. Panel layout lives in `panel.css`.
 
 ## Initial setup
 
 `first-run.js` and `first-run.css` implement the owner wizard. It opens for new interactive profiles or from Settings. The wizard uses the owner-only `first-run` endpoint. In the demo use `demo/#setup` to simulate the flow in browser storage. The exported MCP configuration contains the local executable and profile paths.
+
+## Runtime manager
+
+`runtime.js` renders the component catalog, project settings, log viewer and certificate download. The owner panel requests the current catalog from `GET /api/v1/environments`. Local extension manifests can prefill the editor. The owner reviews the selection before creation. Keep all manifest strings escaped and preserve the revision when submitting settings. Demo mode simulates installation, saves, restoration and lifecycle operations in browser storage.
 
 ## Edit locally
 

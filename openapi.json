@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.10.0",
+    "version": "0.11.0",
     "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders. Owner setup and member links expire upon TOTP enrollment. Use the resulting session bearer for browser access. The local OS owner session remains available for CLI and MCP. The optional client portal listens on a separate loopback port behind HTTPS. Send browser requests to the configured HTTPS origin. It only accepts named members and offers a subset of the local API. An invitation authorizes TOTP enrollment only on that listener."
   },
   "servers": [
@@ -673,6 +673,61 @@
                           }
                         }
                       }
+                    },
+                    "catalog": {
+                      "type": "object",
+                      "properties": {
+                        "native": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "images": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "tool": {
+                                "type": "string"
+                              },
+                              "image": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "tool",
+                              "image"
+                            ]
+                          }
+                        },
+                        "presets": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      },
+                      "required": [
+                        "native",
+                        "images",
+                        "presets"
+                      ]
+                    },
+                    "node": {
+                      "type": "boolean"
+                    },
+                    "phpVersions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "extensions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   }
                 }
@@ -721,8 +776,26 @@
                       "nginx",
                       "apache",
                       "nginx-php",
-                      "apache-php"
+                      "apache-php",
+                      "node"
                     ]
+                  },
+                  "config": {
+                    "$ref": "#/components/schemas/RuntimeSettings"
+                  },
+                  "services": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "mysql",
+                        "mariadb",
+                        "postgres",
+                        "redis"
+                      ]
+                    }
                   }
                 },
                 "required": [
@@ -766,7 +839,7 @@
       "post": {
         "operationId": "manageEnvironment",
         "summary": "Manage a local development server (owner only)",
-        "description": "Start may download and verify missing packages on Windows. The folder action opens the local project directory. Archive requires a stopped server and moves its files to the archive directory. This returns the new path.",
+        "description": "Start may download and verify missing packages on Windows. The folder action opens the local project directory. Archive requires a stopped server and moves its files to the archive directory. This returns the new path. Restart tests a replacement process. Restore applies the previous settings and backs up the current ones.",
         "parameters": [
           {
             "name": "name",
@@ -789,7 +862,10 @@
                 "start",
                 "stop",
                 "folder",
-                "archive"
+                "archive",
+                "restart",
+                "status",
+                "restore"
               ]
             }
           }
@@ -835,6 +911,170 @@
           },
           "422": {
             "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "get": {
+        "operationId": "inspectEnvironment",
+        "summary": "Read workspace status, recent output or the current public certificate (owner only)",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "status",
+                "logs",
+                "certificate"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Environment"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "text"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "pem": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "pem",
+                        "url"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "put": {
+        "operationId": "editEnvironment",
+        "summary": "Replace settings after checking the last observed revision (owner only)",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "config"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "string"
+                  },
+                  "config": {
+                    "$ref": "#/components/schemas/RuntimeSettings"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "config"
+                ]
+              }
+            }
           }
         }
       }
@@ -6130,6 +6370,215 @@
           }
         }
       }
+    },
+    "/runtime/create": {
+      "post": {
+        "operationId": "createRuntime",
+        "summary": "Create and start a local environment with optional Docker services (owner only)",
+        "description": "An existing workspace is never overwritten. If a launch fails after creation, inspect the logs and retry start.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 48,
+                    "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+                  },
+                  "runtime": {
+                    "type": "string",
+                    "enum": [
+                      "php",
+                      "nginx",
+                      "apache",
+                      "nginx-php",
+                      "apache-php",
+                      "node"
+                    ]
+                  },
+                  "config": {
+                    "$ref": "#/components/schemas/RuntimeSettings"
+                  },
+                  "services": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "mysql",
+                        "mariadb",
+                        "postgres",
+                        "redis"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "runtime"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/runtime/install": {
+      "post": {
+        "operationId": "installRuntime",
+        "summary": "Prepare a native tool or pull a Docker image (owner only)",
+        "description": "Native installation can invoke the OS package manager. Inspect the catalog first. Docker service images require a local engine.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "engine": {
+                    "type": "string",
+                    "enum": [
+                      "native",
+                      "docker"
+                    ],
+                    "default": "native"
+                  },
+                  "tool": {
+                    "type": "string",
+                    "enum": [
+                      "php",
+                      "php83",
+                      "php84",
+                      "php85",
+                      "node",
+                      "nginx",
+                      "apache",
+                      "docker",
+                      "mysql",
+                      "redis",
+                      "mariadb",
+                      "postgres"
+                    ]
+                  }
+                },
+                "required": [
+                  "engine",
+                  "tool"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "catalog": {
+                      "type": "object",
+                      "properties": {
+                        "native": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "images": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "tool": {
+                                "type": "string"
+                              },
+                              "image": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "tool",
+                              "image"
+                            ]
+                          }
+                        },
+                        "presets": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      },
+                      "required": [
+                        "native",
+                        "images",
+                        "presets"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "catalog"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6239,7 +6688,8 @@
               "nginx",
               "apache",
               "nginx-php",
-              "apache-php"
+              "apache-php",
+              "node"
             ]
           },
           "running": {
@@ -6251,6 +6701,44 @@
           "url": {
             "type": "string",
             "nullable": true
+          },
+          "config": {
+            "$ref": "#/components/schemas/RuntimeSettings"
+          },
+          "services": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "enum": [
+                "mysql",
+                "mariadb",
+                "postgres",
+                "redis"
+              ]
+            }
+          },
+          "httpsUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "domain": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "backup": {
+            "type": "boolean"
+          },
+          "activeServices": {
+            "type": "boolean"
+          },
+          "credentials": {
+            "type": "string",
+            "nullable": true,
+            "description": "Local path only. Passwords are never included."
           }
         },
         "required": [
@@ -6845,6 +7333,67 @@
         "required": [
           "profile"
         ]
+      },
+      "RuntimeSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "type": "string",
+            "enum": [
+              "native",
+              "docker"
+            ],
+            "default": "native"
+          },
+          "php": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "8.3",
+              "8.4",
+              "8.5",
+              null
+            ]
+          },
+          "extensions": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "curl",
+                "mbstring",
+                "mysqli",
+                "pdo_mysql",
+                "pdo_pgsql",
+                "pdo_sqlite",
+                "sqlite3",
+                "gd",
+                "intl",
+                "zip"
+              ]
+            }
+          },
+          "memoryMb": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 4096,
+            "default": 128
+          },
+          "uploadMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512,
+            "default": 16
+          },
+          "displayErrors": {
+            "type": "boolean"
+          },
+          "autostart": {
+            "type": "boolean"
+          }
+        }
       }
     }
   }

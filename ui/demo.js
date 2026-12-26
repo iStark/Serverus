@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.10.0',
+    version: '0.11.0',
     scope: null,
     containers: [
       {
@@ -42,7 +42,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.10.0'
+  db.version = '0.11.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -699,14 +699,61 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.10.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.11.0', os: 'Linux' }
   }
 
+  if (area === 'runtime' && name === 'install') {
+    if (scope || !db.modules.environments) throw Error(window.demoStrings.envDisabled)
+    db.runtimeInstalled ??= []
+    db.runtimeInstalled.push(body.engine + '-' + body.tool)
+    save()
+    return { ok: true }
+  }
   if (area === 'environments') {
     if (scope || !db.modules.environments) throw Error(window.demoStrings.envDisabled)
+    const tools = ['php83', 'php84', 'php85', 'nginx', 'apache', 'node']
+    const installed = (engine, tool) => db.runtimeInstalled?.includes(engine + '-' + tool) || false
+    const native = [...tools, 'docker'].map((tool) => ({
+      tool,
+      ready: tool === 'php84' || installed('native', tool),
+      download: true,
+      source: 'https://demo.invalid/' + tool, bytes: 33554432,
+    }))
+    if (action === 'logs') return { text: '[Serverus] ' + name + ' · ' + window.demoStrings.demo }
     if (!body)
       return {
         servers: db.dev,
+        extensions: [
+          'curl',
+          'mbstring',
+          'mysqli',
+          'pdo_mysql',
+          'pdo_pgsql',
+          'pdo_sqlite',
+          'sqlite3',
+          'gd',
+          'intl',
+          'zip',
+        ],
+        node: installed('native', 'node'),
+        phpVersions: native.slice(0, 3),
+        catalog: {
+          native,
+          images: [...tools, 'mysql', 'mariadb', 'postgres', 'redis'].map((tool) => ({
+            tool,
+            image: tool,
+            ready: installed('docker', tool),
+          })),
+          presets: [
+            {
+              id: 'shop',
+              title: 'Nginx · PHP 8.4 · Redis',
+              runtime: 'nginx-php',
+              config: { php: '8.4' },
+              services: ['redis'],
+            },
+          ],
+        },
         tools: ['php', 'nginx', 'apache'].map((tool, i) => ({
           tool,
           version: ['8.4.29', '1.31.11', '2.4.72'][i],
@@ -716,12 +763,18 @@ function simulate(path, body) {
       }
     if (!action) {
       if (db.dev.some((s) => s.name === body.name)) throw Error(window.demoStrings.duplicateEnv)
-      db.dev.push({ ...body, running: false })
+      db.dev.push({ ...body, revision: 1, running: false })
     } else {
       const server = db.dev.find((s) => s.name === name)
       if (!server) throw Error(window.demoStrings.missingProject)
       if (action === 'archive') db.dev = db.dev.filter((s) => s !== server)
-      else server.running = action === 'start'
+      else if (action === 'config' || action === 'restore') {
+        const current = server.config || {}
+        server.config = action === 'restore' ? server.previous : body.config
+        server.previous = current
+        server.backup = true
+        server.revision = (server.revision || 1) + 1
+      } else server.running = action === 'start' || action === 'restart'
     }
     save()
     return { ok: true }
