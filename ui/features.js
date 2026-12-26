@@ -82,6 +82,33 @@ window.serverusFeatures = ({
       }
     }
   }
+  function fileTree() {
+    const root = { files: [], folders: new Map() }
+    for (const entry of entries) {
+      const parts = entry.path.split('/')
+      const name = parts.pop()
+      let dir = root
+      for (const folder of parts) {
+        if (!dir.folders.has(folder)) dir.folders.set(folder, { files: [], folders: new Map() })
+        dir = dir.folders.get(folder)
+      }
+      dir.files.push({ ...entry, name })
+    }
+    const tree = (node, base = '') =>
+      node.files
+        .map(
+          (entry) =>
+            `<button type="button" class="${entry.path === file ? 'chosen' : ''}" data-action="fx-read" data-name="${esc(entry.path)}">${icon('file-code')}<span>${esc(entry.name)}</span><small>${size(entry.bytes)}</small></button>`,
+        )
+        .join('') +
+      [...node.folders]
+        .map(([name, dir]) => {
+          const path = base + name
+          return `<details open><summary><span>${esc(name)}</span>${canEdit() ? small('fx-dir', L.rename, 'corner-down-left', path) + small('fx-dropdir', L.delete, 'trash-2', path) : ''}</summary><div>${tree(dir, path + '/')}</div></details>`
+        })
+        .join('')
+    return tree(root)
+  }
   function files() {
     if (!active)
       return `<div class="box empty">${icon('files')}<h3>${L.firstSite}</h3>${btn('create', L.createSite, 'plus', 'primary')}</div>`
@@ -92,12 +119,12 @@ window.serverusFeatures = ({
         .join('')}</select></label>
         <span>${L.version} #${revision}</span>
         ${site.running && !demo ? `<a class="inline" href="${esc(site.url)}" target="_blank" rel="noopener noreferrer">${L.viewSite} ${icon('external-link')}</a>` : ''}
-        ${canEdit() ? btn('fx-new', L.newFile, 'plus', 'primary') : ''}
+        ${canEdit() ? btn('fx-upload', L.uploadFiles, 'upload') + btn('fx-new', L.newFile, 'plus', 'primary') : ''}
       </div>
       <div class="file-work">
-      <div class="file-paths">${entries.map((entry) => `<button type="button" class="${entry.path === file ? 'chosen' : ''}" data-action="fx-read" data-name="${esc(entry.path)}">${icon('file-code')}<span>${esc(entry.path)}</span><small>${size(entry.bytes)}</small></button>`).join('')}</div>
+      <div class="file-paths">${fileTree()}</div>
       <div class="file-editor">
-      <div class="file-head"><b>${esc(file)}</b><div class="tools">${!canEdit() || file === 'index.html' ? '' : small('fx-rename', L.rename, 'corner-down-left') + small('fx-confirm', L.delete, 'trash-2')}</div></div>
+      <div class="file-head"><b>${esc(file)}</b><div class="tools">${small('fx-download', L.downloadFile, 'download')}${canEdit() ? small('fx-copy', L.copy, 'copy') : ''}${!canEdit() || file === 'index.html' ? '' : small('fx-rename', L.rename, 'corner-down-left') + small('fx-confirm', L.delete, 'trash-2')}</div></div>
       ${readError ? `<p class="note">${esc(readError)}</p>` : `<textarea id="source-code" ${canEdit() ? '' : 'readonly'} wrap="off" spellcheck="false" aria-label="${esc(file)}">\n${esc(content)}</textarea>`}
       <div class="file-footer"><small>${canEdit() ? L.fileHelp : L.viewer}</small>${!canEdit() || readError ? '' : btn('fx-save', L.save, 'upload', 'primary')}</div>
       </div></div></section>`
@@ -129,7 +156,7 @@ window.serverusFeatures = ({
     const projects = overview().projects
     return `<section class="box article"><div class="box-title"><h2>${L.nodeLinks}</h2>${btn('fx-connect', L.connectNode, 'plus', 'primary')}</div>
       <p>${demo ? L.demoNote : L.tunnelHelp}</p>
-      ${peers.map((p) => `<div class="peer-row"><div><b>${esc(p.name)}</b><small>127.0.0.1:${esc(p.port)}${p.persistent ? ' · ' + L.agentLink : ''}</small></div><div class="tools">${btn('fx-inspect', L.inspectNode, 'refresh-cw', '', p.name)}${small('fx-disconnect', L.disconnect, 'x', p.name)}</div></div>`).join('')}
+      ${peers.map((p) => `<div class="peer-row"><div><b>${esc(p.name)}</b><small>${p.ssh ? 'SSH · ' + esc(p.ssh) : '127.0.0.1:' + esc(p.port)}${p.persistent ? ' · ' + L.agentLink : ''}</small></div><div class="tools">${btn('fx-inspect', L.inspectNode, 'refresh-cw', '', p.name)}${small('fx-disconnect', L.disconnect, 'x', p.name)}</div></div>`).join('')}
       </section>
       ${
         report
@@ -148,6 +175,35 @@ window.serverusFeatures = ({
     const data = new FormData(form)
     const name = String(data.get('name') || '').trim()
     switch (form.id) {
+      case 'fx-batch': {
+        const dir = data.get('dir').trim().replace(/\/+$/, '')
+        const batch = data.getAll('items')
+        if (
+          entries.length + batch.length > 1000 ||
+          batch.reduce((total, f) => total + f.size, 0) > 16 * 1024 * 1024
+        )
+          throw Error(L.maxUpload)
+        const files = Object.create(null)
+        for (const item of batch) {
+          const path = [dir, item.name].filter(Boolean).join('/')
+          if (Object.hasOwn(files, path)) throw Error(L.fileExists)
+          files[path] = await window.serverusTransfer.encode(item, L, demo)
+        }
+        await fileApi('upload', { files, revision })
+        file = Object.keys(files)[0]
+        return done(L.updated)
+      }
+      case 'fx-duplicate':
+      case 'fx-move': {
+        const folder = form.id === 'fx-move'
+        const to = data.get('path').trim()
+        if (!to) throw Error(L.badPath)
+        const path = form.dataset.path
+        await fileApi(folder ? 'folder' : 'copy', { path, to, revision })
+        if (!folder) file = to
+        else if (file.startsWith(path + '/')) file = to + file.slice(path.length)
+        return done(L.updated)
+      }
       case 'fx-file': {
         const path = data.get('path').trim()
         if (form.dataset.rename) await fileApi('rename', { path: file, to: path, revision })
@@ -171,6 +227,7 @@ window.serverusFeatures = ({
         report = await nodeApi('connect', {
           name,
           port: Number(data.get('port')),
+          ssh: data.get('ssh').trim() || undefined,
           token: data.get('token').trim(),
         })
         selected = name
@@ -185,8 +242,44 @@ window.serverusFeatures = ({
   }
 
   async function act(a, n) {
-    if (['fx-new', 'fx-read', 'fx-rename', 'fx-confirm'].includes(a) && !discard()) return
+    if (
+      [
+        'fx-new',
+        'fx-read',
+        'fx-rename',
+        'fx-confirm',
+        'fx-dir',
+        'fx-copy',
+        'fx-upload',
+        'fx-dropdir',
+      ].includes(a) &&
+      !discard()
+    )
+      return
     switch (a) {
+      case 'fx-download': {
+        const data = await fileApi('download', { path: file })
+        return window.serverusTransfer.save(file, data.data)
+      }
+      case 'fx-upload':
+        return show(
+          L.uploadFiles,
+          `<form id="fx-batch"><label>${L.fileFolder}<input name="dir" placeholder="assets"></label><label>${L.files}<input type="file" name="items" multiple required></label><p>${demo ? L.demoFiles : L.maxUpload}</p>${controls(L.uploadFiles)}</form>`,
+        )
+      case 'fx-copy':
+      case 'fx-dir': {
+        const folder = a === 'fx-dir',
+          path = folder ? n : file,
+          label = folder ? L.rename : L.copy
+        return show(
+          label,
+          `<form id="${folder ? 'fx-move' : 'fx-duplicate'}" data-path="${esc(path)}"><label>${L.filePath}<input required name="path" maxlength="512" value="${esc(path)}"></label>${controls(label)}</form>`,
+        )
+      }
+      case 'fx-dropdir':
+        if (!window.confirm(L.deleteFolder + ' · ' + n + '?')) return
+        await fileApi('folder', { path: n, revision })
+        return done(L.deleted)
       case 'fx-read':
         await loadFile(n)
         return render()
@@ -246,7 +339,8 @@ window.serverusFeatures = ({
           L.connectNode,
           `<form id="fx-connect">
         <label>${L.projectName}<input required name="name" maxlength="48" placeholder="node-01"></label>
-        <label>${L.localPort}<input type="number" min="1024" max="65535" name="port" required value="18787"></label>
+        <label>${L.sshAlias}<input name="ssh" placeholder="node-eu" maxlength="200"></label><p>${L.sshHelp}</p>
+<label>${L.localPort}<input type="number" min="1024" max="65535" name="port" value="18787"></label>
         <label>${L.pairCode}<input type="password" autocomplete="off" required name="token"></label>
         <p>${demo ? L.demoNote : L.tunnelHelp}</p>${controls(L.connectNode)}</form>`,
         )

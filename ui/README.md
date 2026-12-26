@@ -1,6 +1,6 @@
 # Serverus UI
 
-The browser client uses plain HTML, CSS and JavaScript. There is no build step. `index.html` loads `i18n.js`, `services.js`, `ops.js`, `hosting.js`, `features.js` and `panel.js` in that order. The client calls the REST API on the same origin. See `assets/base.css` for shared colors, typography, buttons and dialogs. Panel layout lives in `panel.css`.
+The browser client uses plain HTML, CSS and JavaScript. There is no build step. `index.html` loads `i18n.js`, `services.js`, `workspace.js`, `ops.js`, `hosting.js`, `features.js` and `panel.js` in that order. The client calls the REST API on the same origin. See `assets/base.css` for shared colors, typography, buttons and dialogs. Panel layout lives in `panel.css`.
 
 ## Edit locally
 
@@ -20,3 +20,9 @@ The client code is available under the MIT license. See `assets/` for the separa
 
 
 The Services screen uses the commerce and payments endpoints. `services.js` also renders the node summary, DNS review, Docker setup and the local assistant. A client sees Services only when the authenticated overview reports a buyer grant. The API enforces the same restriction. Keep credentials and supplier configuration outside the UI folder.
+
+## Files, access and hardware
+
+The workspace script handles sign-in, TOTP enrollment, local S3, mounted drives and GPU allocation. It also provides the binary transfer helpers used by the static file editor. The panel stores a session token in the current tab. Never put passwords, TOTP seeds or gateway secrets in browser storage. Render resource names as text. Use the same-origin API for every change and check access on the server.
+
+The demo shows an enrolled account and uses sample objects. Uploads to the simulated drive and file manager record names with placeholder contents. The demo never needs an authentication code or real files.

@@ -1880,3 +1880,208 @@ nav button,
     padding: 18px;
   }
 }
+
+.signin details {
+  margin-top: 22px;
+}
+.signin summary {
+  font-size: 14px;
+  color: var(--accent);
+}
+.ws-grid,
+.ws-cards {
+  display: grid;
+  align-items: start;
+  gap: 20px;
+  grid-template-columns: minmax(230px, 28%) minmax(0, 1fr);
+}
+.ws-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
+}
+.ws-grid .box,
+.ws-cards .box {
+  min-width: 0;
+  margin: 0;
+}
+.ws-mark {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  background: var(--mint);
+  color: var(--accent);
+  border-radius: 16px;
+}
+.ws-mark svg {
+  width: 26px;
+  height: 26px;
+}
+.ws-row,
+.ws-metrics {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.ws-row > div:not(.tools, .buttons),
+.ws-row > h2,
+.ws-row > b,
+.ws-row > strong {
+  flex: 1;
+  min-width: 110px;
+}
+.ws-host p,
+.ws-items p,
+.ws-metrics span,
+.ws-row > span:not(.ws-mark, .pill) {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.ws-host p:not(:empty),
+.ws-items p {
+  margin-top: 16px;
+}
+.ws-row + .ws-row {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.ws-grid .btn {
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+  max-width: 100%;
+}
+.ws-grid .btn .icon {
+  flex: none;
+}
+.ws-buckets .btn:not(.primary),
+.ws-items > .btn,
+.ws-items .ws-row > .btn {
+  background: transparent;
+  justify-content: flex-start;
+  padding: 12px;
+}
+.ws-buckets .btn:not(.primary) {
+  width: 100%;
+  margin-top: 6px;
+}
+.ws-buckets .btn.chosen,
+.ws-grid .btn:not(.primary):hover {
+  background: var(--mint);
+  color: var(--accent);
+}
+.ws-items .ws-row .tools {
+  flex: none;
+}
+.ws-metrics {
+  margin: 22px 0 8px;
+  justify-content: space-between;
+}
+.ws-metrics b,
+.ws-gpu small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ws-gpu progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--accent);
+  margin-bottom: 20px;
+}
+.file-paths summary {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  padding: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.file-paths summary::before {
+  content: '▸';
+  color: var(--accent);
+}
+.file-paths [open] > summary::before {
+  transform: rotate(90deg);
+}
+.file-paths summary span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.file-paths summary button.square {
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+}
+.file-paths details > div {
+  border-left: 1px solid var(--line);
+  padding-left: 6px;
+}
+.file-bar .btn + .btn {
+  margin-left: 0;
+}
+.file-head,
+.file-bar {
+  flex-wrap: wrap;
+}
+.file-head .tools {
+  flex-wrap: wrap;
+}
+@media (max-width: 980px) {
+  .ws-grid {
+    grid-template-columns: 100%;
+  }
+  .ws-buckets .btn:not(.primary) {
+    width: auto;
+  }
+}
+@media (max-width: 740px) {
+  .file-paths {
+    display: block;
+    max-height: 215px;
+  }
+  .file-paths button {
+    width: 100%;
+    white-space: normal;
+  }
+  .file-bar .btn {
+    margin-left: 0;
+  }
+  .ws-row {
+    gap: 9px;
+  }
+  .ws-row > .buttons {
+    flex-wrap: wrap;
+  }
+  .ws-row > .buttons .btn {
+    padding: 10px;
+    font-size: 13px;
+  }
+  .ws-row > .tools {
+    margin-left: auto;
+  }
+  .ws-row > div:not(.tools, .buttons) {
+    min-width: calc(100% - 65px);
+  }
+  .ws-grid,
+  .ws-cards {
+    gap: 14px;
+  }
+  .ws-mark {
+    width: 42px;
+    height: 42px;
+  }
+  .ws-items .ws-row > b {
+    min-width: 100px;
+  }
+  .signin {
+    margin: 5vh auto;
+    padding: 20px;
+  }
+}
+
+.ws-host {
+  margin-bottom: 20px;
+}

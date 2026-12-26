@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.6.0',
+    version: '0.7.0',
     scope: null,
     containers: [
       {
@@ -42,7 +42,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.6.0'
+  db.version = '0.7.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -50,6 +50,130 @@ function simulate(path, body) {
   for (const key of ['monitor', 'proxmox', 'deploy', 'snapshots']) db.modules[key] ??= true
   if (['metrics', 'proxmox', 'archives', 'editions', 'deploy'].includes(area) && scope)
     throw Error(L.ownerOnly)
+  if (area === 'security') return { login: 'demo-owner' }
+  if (area === 'cloud') {
+    if (scope) throw Error(L.ownerOnly)
+    const cloud = (db.cloud ??= {
+      online: true,
+      drive: null,
+      objects: [
+        {
+          bucket: 'studio-assets',
+          paths: ['brand/logo.svg', 'brand/cover.webp', 'index.html', 'main.css', 'readme.txt'],
+        },
+        { bucket: 'daily-backups', paths: ['studio.tar.gz'] },
+        { bucket: 'media', paths: [] },
+      ],
+    })
+    const { action: op, bucket, prefix = '', path: key } = body || {}
+    if (!op)
+      return {
+        endpoint: cloud.online ? 'http://127.0.0.1:19000' : null,
+        drive: cloud.drive,
+        buckets: cloud.online ? cloud.objects.map((o) => ({ name: o.bucket })) : [],
+      }
+    const current = cloud.objects.find((o) => o.bucket === bucket)
+    const demoData = btoa(unescape(encodeURIComponent(L.demoNote)))
+    switch (op) {
+      case 'start':
+        cloud.online = true
+        break
+      case 'stop':
+        cloud.online = false
+        break
+      case 'mount':
+        cloud.drive = { bucket, mount: 'Z:\\' }
+        break
+      case 'unmount':
+        cloud.drive = null
+        break
+      case 'bucket':
+        if (!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(bucket)) throw Error(L.invalidName)
+        if (current) throw Error(L.fileExists)
+        cloud.objects.push({ bucket, paths: [] })
+        break
+      case 'remove':
+        if (current.paths.length || cloud.drive?.bucket === bucket) throw Error(L.driveBusy)
+        cloud.objects = cloud.objects.filter((o) => o !== current)
+        break
+      case 'upload':
+        if (current.paths.includes(key)) throw Error(L.fileExists)
+        current.paths.push(key)
+        break
+      case 'download':
+        return { data: demoData }
+      case 'delete':
+        current.paths = current.paths.filter((p) => p !== key)
+        break
+      case 'list': {
+        const items = new Map(),
+          base = prefix ? prefix + '/' : ''
+        for (const p of current.paths.filter((p) => p.startsWith(base))) {
+          const [name, child] = p.slice(base.length).split('/')
+          items.set(name, { name, folder: !!child, bytes: atob(demoData).length })
+        }
+        return { items: [...items.values()] }
+      }
+    }
+    save()
+    return { ok: true }
+  }
+  if (area === 'gpu') {
+    const cards = (db.gpus ??= [
+      {
+        uuid: 'GPU-DEMO-001',
+        name: 'NVIDIA L40S',
+        memory: 46068,
+        used: 19820,
+        load: 61,
+        temperature: 57,
+        org: 'north-studio',
+        job: 'running',
+      },
+      {
+        uuid: 'GPU-DEMO-002',
+        name: 'NVIDIA A100',
+        memory: 81920,
+        used: 0,
+        load: 0,
+        temperature: 30,
+        org: null,
+        job: null,
+      },
+    ])
+    const customer =
+      db.accounts?.sites.find((s) => s.site === scope)?.org ||
+      (scope === 'studio' ? 'north-studio' : 'green-labs')
+    const devices = scope ? cards.filter((c) => c.org === customer) : cards
+    const organizations = db.accounts?.orgs.filter((o) => o.active).map((o) => o.name) || [
+      'north-studio',
+      'green-labs',
+    ]
+    if (!body)
+      return {
+        available: true,
+        engine: true,
+        workload: 'inference',
+        devices,
+        organizations: scope ? [] : organizations,
+      }
+    const d = devices.find((c) => c.uuid === body.uuid)
+    if (!d || (scope && ['assign', 'release'].includes(body.action))) throw Error(L.projectDenied)
+    if (body.action === 'assign') d.org = body.org
+    if (body.action === 'release') d.org = null
+    if (body.action === 'clear') d.job = null
+    if (body.action === 'run' || body.action === 'stop') {
+      const running = body.action === 'run'
+      Object.assign(d, {
+        job: running ? 'running' : 'exited',
+        used: running ? 19820 : 0,
+        load: running ? 61 : 0,
+        temperature: running ? 57 : 30,
+      })
+    }
+    save()
+    return { ok: true }
+  }
   if (area === 'assistant') return { answer: L.demoNote + ' ' + L.aiNote }
   if (area === 'fleet') {
     const { peers } = simulate('nodes')
@@ -350,15 +474,30 @@ function simulate(path, body) {
     const list = () => Object.entries(docs).map(([path, value]) => ({ path, bytes: new Blob([value]).size }))
     if (op === 'list') return { revision: site.revision, files: list() }
     if (op === 'read') return { revision: site.revision, content: docs[target] }
+    if (op === 'download') return { data: btoa(unescape(encodeURIComponent(docs[target]))) }
     if (site.revision !== body.revision) throw Error(L.staleRevision)
     const valid = (s) =>
       s && s.split('/').every((part) => part && !part.startsWith('.') && !/[\\:?#]/.test(part))
-    if (!valid(target) || (to !== undefined && !valid(to))) throw Error(L.badPath)
+    if ((op !== 'upload' && !valid(target)) || (to !== undefined && !valid(to))) throw Error(L.badPath)
     if ((body.create && Object.hasOwn(docs, target)) || (to && Object.hasOwn(docs, to)))
       throw Error(L.fileExists)
-    if (op !== 'write' && target === 'index.html') throw Error(L.indexRequired)
+    if (!['write', 'copy'].includes(op) && target === 'index.html') throw Error(L.indexRequired)
     site.previous = { ...site, previous: undefined }
-    if (op === 'write') {
+    if (op === 'upload') {
+      for (const path of Object.keys(body.files)) {
+        if (!valid(path)) throw Error(L.badPath)
+        if (Object.hasOwn(docs, path)) throw Error(L.fileExists)
+        docs[path] = L.demoNote
+      }
+    } else if (op === 'copy') docs[to] = docs[target]
+    else if (op === 'folder') {
+      if (to && (to.startsWith(target + '/') || Object.keys(docs).some((p) => p.startsWith(to + '/'))))
+        throw Error(L.fileExists)
+      for (const path of Object.keys(docs).filter((p) => p.startsWith(target + '/'))) {
+        if (to) docs[to + path.slice(target.length)] = docs[path]
+        delete docs[path]
+      }
+    } else if (op === 'write') {
       if (new Blob([body.content]).size > 524288) throw Error(L.textLimit)
       docs[target] = body.content
     } else {
@@ -423,7 +562,7 @@ function simulate(path, body) {
     }
     if (body.action === 'connect') {
       if (db.peers.some((p) => p.name === body.name)) throw Error(L.badLink)
-      db.peers.push({ name: body.name, port: body.port, sites: [] })
+      db.peers.push({ name: body.name, port: body.port, ssh: body.ssh, sites: [] })
     }
     const peer = db.peers.find((p) => p.name === body.name)
     if (!peer) throw Error(L.nodeOffline)
@@ -437,7 +576,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.6.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.7.0', os: 'Linux' }
   }
 
   if (area === 'environments') {

@@ -1,4 +1,4 @@
-# Serverus Local 0.6.0
+# Serverus Local 0.7.0
 
 Run PHP, Nginx or Apache locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -23,6 +23,19 @@ To try a complete deployment, open a terminal in the extracted folder and run on
 The first command starts the panel in the foreground and prints the site URL and the owner's private link. Leave the terminal open. Edit `example/index.html` and repeat the command from a second terminal to replace the site. Open its card in the panel to restore the previous version.
 
 Press Ctrl+C in the first terminal to stop the panel and its static sites. Site ports may change at startup. Run `serverus list` to check current addresses or `serverus login` to retrieve your sign-in link. Use the full path to the executable if it is outside your PATH.
+
+## Desktop and browser sign-in
+
+Start the panel with `.\serverus.exe desktop` on Windows or `./serverus desktop` on Linux and macOS. Start from a stopped panel to enable the tray. On Windows this opens an Edge app window if available. Click the tray icon to reopen the panel or right-click it to exit. Linux and macOS use the default browser and an optional tray helper. The helper needs Python 3 with pystray, Pillow and a compatible graphical session. If the tray is unavailable, use the browser and stop the process with Ctrl+C.
+
+1. Open the private link from the executable. Named members can use their own invitation. Temporary site links cannot enroll.
+2. Open **Security** and choose **Configure**. Enter the secret manually in a trusted authenticator using [TOTP](https://www.rfc-editor.org/rfc/rfc6238) with SHA-1, six digits and a 30-second period. Keep the secret private.
+3. Choose a unique lowercase login and a password of at least 12 characters and at most 256 UTF-8 bytes. Enter the current code within ten minutes. Retry with a new secret if enrollment fails.
+4. Save the normal panel URL. Enrollment revokes that account's link. The browser session lasts up to eight hours and ends on logout or server restart. Wait for a fresh code before signing in again. The API accepts each time step once per account.
+
+While the panel is running, `serverus login` prints the current address. If the owner loses access, run `serverus reset-login LOGIN` from the same OS account and profile, then run `serverus login` to get a new setup link. Removing and inviting a member again resets that member's access. Recheck the new role and buyer grant.
+
+**Protect the OS account.** The session file continues to authorize owner CLI and MCP operations. The database contains password hashes, TOTP secrets and other credentials. Protect backups with the same care. This preview keeps the management interface on loopback.
 
 ## Run a development server
 
@@ -52,7 +65,7 @@ Stopping a server keeps its files. Use Archive on a stopped project to move its 
 
 ## Edit a static site
 
-Open **Files**, select the site and edit a UTF-8 file up to 512 KiB. To create a folder, include it in the new path, for example `css/main.css`. The panel can also rename and remove files. Keep `index.html` at the root. Saving publishes a complete version in SQLite. It leaves the original source folder alone. If someone deployed a newer version, copy your draft before refreshing and apply it to the latest file.
+Open **Files**, select the site and edit a UTF-8 file up to 512 KiB. To create a folder, include it in the new path, for example `css/main.css`. Upload multiple files into a destination folder without overwriting existing names. Download any file, including binary assets. Copy or rename individual files, or rename a folder to move all its contents. Deleting a folder removes all descendants after confirmation. Empty folders have no separate record. Keep `index.html` at the root. Saving publishes a complete version in SQLite. It leaves the original source folder alone. If someone deployed a newer version, copy your draft before refreshing and apply it to the latest file.
 
 Open the site card for its HTTP and HTTPS addresses. The HTTPS address uses `<site>.localhost` and a local port. Serverus issues a self-signed certificate for this listener, keeps the private key in memory and leaves the system trust store unchanged. Expect a browser warning. Use **Download certificate** to verify this site with a client such as curl. Replace the port below with the HTTPS port on the studio card.
 
@@ -79,13 +92,15 @@ Each instance uses a loopback port, one CPU, up to 1 GiB RAM and its own named D
 
 On the target computer start Serverus Local and open **Server nodes → Issue code** as the owner. A code is valid for one hour and covers all static sites on that panel. Share it privately only with a trusted operator. It permits listing sites, creating new ones and starting, stopping or rolling back existing ones.
 
-On the controlling computer, open a tunnel to the target using your existing SSH account. Verify the destination host and keep the tunnel open.
+For a direct connection, configure a trusted alias such as `node-eu` in the controller user's SSH configuration. Verify the host key independently and set up non-interactive key authentication. Choose **Server nodes → Connect node**. Enter a name, the SSH alias and the code. Serverus uses [OpenSSH stream forwarding](https://man.openbsd.org/ssh#W) to the target's loopback port. The local port field is ignored. The SSH server must allow this destination. Unknown host keys are rejected.
+
+To manage your own tunnel instead, leave the alias blank and keep the following command running on the controlling computer.
 
 ```sh
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18787:127.0.0.1:8787 user@server
 ```
 
-Choose **Server nodes → Connect node** on the controlling panel. Enter a name, local port `18787` and the code. Use **View sites** to check the destination. **Copy site to node** sends the current static files once. An existing site with the same name blocks the copy. The new site remains local to the destination computer.
+For this manual tunnel, enter a name, local port `18787` and the code. Use **View sites** to check the destination. **Copy site to node** sends the current static files once. An existing site with the same name blocks the copy. The new site remains local to the destination computer.
 
 Disconnecting removes the connection on this computer. Revoke the code on the target to end access immediately. Issuing another code invalidates the first one. Restarting a panel clears its temporary connections and one-hour grant. For two instances on the same machine, start the second with a different `SERVERUS_HOME` and `SERVERUS_PORT`, then use that port directly. Match these variables in the corresponding CLI and MCP clients.
 
@@ -94,7 +109,7 @@ Disconnecting removes the connection on this computer. Revoke the code on the ta
 1. Open **Billing → New plan**. Set a unique name, a site count, the total storage allowance in MiB and a monthly price in USD. Use zero for a free plan. Create another plan if you need different terms.
 2. Open **Customers → Add organization** and choose a plan. The subscription starts immediately. The ledger records a full first calendar month, then one entry per UTC calendar month. Serverus checks hourly and catches up on startup. It skips free plans and keeps paid invoices after cancellation.
 3. Publish a static site and choose **Assign site**. Each site belongs to at most one organization. The quota counts current static files across all assigned sites. An individual version still has the 16 MiB and 1,000 file limits. Deployment, edits, restore and rollback must fit the plan.
-4. Choose **Add user**. Select a site and a role. Copy the private sign-in link immediately. It authorizes one named user on this computer and survives restarts. Anyone with the link can act as that user. Open it in a separate browser profile to try the client view.
+4. Choose **Add user**. Select a site and a role. Copy the private sign-in link immediately. It authorizes one named user on this computer and survives restarts until enrollment or revocation. Anyone with the link can act as that user. Open it in a separate browser profile to try the client view.
 
 | Role | Site permissions |
 | --- | --- |
@@ -105,6 +120,28 @@ Disconnecting removes the connection on this computer. Revoke the code on the ta
 Only the owner manages accounts, grants, plans, payments, backups and infrastructure. Remove the user to revoke a permanent link. Assigning or detaching a site clears any temporary client link. Detaching a site, canceling its subscription or deleting the site removes the associated users and domain settings. Canceling keeps the local sites. A saved Compose deployment runs independently and requires separate deprovisioning.
 
 **Mark paid** records an external payment once. For hosted payment pages, configure Stripe below. The ledger is an operational record. It does not calculate tax, issue fiscal documents or suspend service for unpaid balances.
+
+## Local S3 storage and drive
+
+Install [rclone with S3 server support](https://rclone.org/commands/rclone_serve_s3/) on the panel user's PATH. In **Cloud drive**, choose **Start**. Save the displayed endpoint and keys immediately. Use a local S3 client with path-style requests and region `us-east-1`. The pair grants access to every bucket on this gateway. Stopping the gateway invalidates the credentials. The next start selects a new port and issues new keys.
+
+Select **+** to create a bucket with 3 to 48 lowercase letters, digits or internal hyphens. Choose a bucket and upload a file with an optional folder prefix. The panel supports individual transfers up to 16 MiB. Choose an unused object name. Only empty, disconnected buckets can be removed. Objects persist under `objects` in the Serverus profile. Include this directory in your backup plan. Scheduled off-machine backups use their own rclone configuration.
+
+To mount one bucket, install the [rclone mount prerequisites](https://rclone.org/commands/rclone_mount/) for your platform. Use WinFsp on Windows or a compatible FUSE installation on Linux and macOS. Choose **Mount as drive**. Open the displayed drive letter or the `drive` directory in the profile. The mount uses streaming writes without a disk cache. Some applications require random writes. Save locally first in that case. Close files and disconnect the drive before stopping S3 or exiting Serverus.
+
+This is a local, single-owner gateway. Keep it private. There are no separate customer keys, per-bucket quotas or replication.
+
+## Allocate a GPU
+
+Open **GPU hosting** on the machine with the GPU. Serverus reads NVIDIA inventory and telemetry through `nvidia-smi`. Create an organization, then assign an available card. Only the owner can assign or release a device. Named operators with a buyer grant can control their organization's assigned jobs. A reservation is exclusive within this Serverus profile. Other software on the host can still use the hardware.
+
+For jobs, enable Docker with [NVIDIA GPU support](https://docs.docker.com/engine/containers/resource_constraints/#gpu). Preload a trusted, self-contained Linux image and use `docker image inspect --format '{{.Id}}' IMAGE` to retrieve its immutable ID. Create private `gpu.json` in the profile with a short name and the full local image ID. Restrict it to the owner, using mode 0600 on Unix.
+
+```json
+{"name":"inference","image":"sha256:REPLACE_WITH_64_HEX_DIGITS"}
+```
+
+The job runs the image's default command with the assigned UUID, two CPUs, 4 GiB RAM, a read-only root filesystem, a temporary /tmp and no container network. The panel accepts no extra command or host mounts. Use **Stop** and delete the stopped job before releasing the card or ending its subscription. This preview does not meter GPU time or provide isolation for untrusted workloads.
 
 ## Choose an edition
 
@@ -236,7 +273,7 @@ Open **Domains & SFTP → Cloudflare DNS**. Review the previous IPv4 address and
 
 ## Node status and local AI
 
-Open **Server nodes** to query connected peers concurrently through the existing loopback forwards. Offline nodes remain visible. Persistent 0.6 agents with monitoring enabled can report CPU, RAM and uptime. Temporary grants only provide site and version information in this summary.
+Open **Server nodes** to query connected peers concurrently through SSH aliases or existing local forwards. Offline nodes remain visible. Persistent agents from 0.6 onward with monitoring enabled can report CPU, RAM and uptime. Temporary grants only provide site and version information in this summary.
 
 Start Ollama locally with an installed local model. In **AI assistant**, enter its model name and a question. The owner-only endpoint sends the question, OS, aggregate site counts, failed schedule count and memory and CPU totals to the [local chat endpoint](https://docs.ollama.com/api/chat) on port 11434. Use a trusted local-only Ollama configuration. Avoid secrets in prompts. Responses are plain text and cannot trigger panel actions.
 
@@ -253,7 +290,7 @@ Set `SERVERUS_LANG` before starting the process to change the language of Server
 - Use light or dark mode. The local panel is accessible on the computer running Serverus. Other devices cannot connect over the network.
 - Manage eight included modules in the [module store](#choose-an-edition). Container management and remote integrations require their respective tools.
 - With a local Docker Engine running Linux containers, launch `nginx:stable-alpine` or `httpd:2.4-alpine`. Docker downloads missing images on demand. Each template serves the image's own default page on a local port with limits of 1 CPU, 256 MiB RAM and 128 processes. Your uploaded sites are stored separately. Serverus manages only its own labeled containers.
-- Use the [REST API](openapi.json) at `http://127.0.0.1:8787/api/v1`. Use `Authorization: Bearer <session>` for panel requests. The `/bridge` endpoint accepts only a node code. Use the optional `X-Serverus-Lang` header to select a language for application errors.
+- Use the [REST API](openapi.json) at `http://127.0.0.1:8787/api/v1`. Use `Authorization: Bearer <session>` for panel requests. Use `/signin` without a bearer for password and TOTP login. The `/bridge` endpoint accepts only a node code. Use the optional `X-Serverus-Lang` header to select a language for application errors.
 
 ## Connect an AI assistant
 
@@ -302,4 +339,4 @@ Unset the variable to use the embedded UI. The UI source code is available under
 
 Windows x64 and Linux x64 (Ubuntu under WSL2) have had local runtime checks. Linux ARM64 and the two macOS builds are cross-compiled previews awaiting hardware tests. The binaries are unsigned and have no Apple notarization. Compare archives against [SHA256SUMS.txt](releases/SHA256SUMS.txt).
 
-Docker management requires a running engine. GPU hosting, S3 bucket administration, drive mounting and native clients remain planned. Test providers, deployment and recovery on staging before production.
+Docker management requires a running engine. GPU jobs have been tested with a simulated runtime. The drive has been checked with Linux FUSE. WinFsp, macOS mounting and remote multi-host deployments still require testing. Test providers, deployment and recovery on staging before production.
