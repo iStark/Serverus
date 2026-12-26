@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.12.0",
+    "version": "0.13.0",
     "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders. Owner setup and member links expire upon TOTP enrollment. Use the resulting session bearer for browser access. The local OS owner session remains available for CLI and MCP. The optional client portal listens on a separate loopback port behind HTTPS. Send browser requests to the configured HTTPS origin. It only accepts named members and offers a subset of the local API. An invitation authorizes TOTP enrollment only on that listener."
   },
   "servers": [
@@ -118,6 +118,45 @@
                     },
                     "profile": {
                       "$ref": "#/components/schemas/FirstRunProfile"
+                    },
+                    "quota": {
+                      "type": "object",
+                      "properties": {
+                        "plan": {
+                          "type": "string"
+                        },
+                        "slots": {
+                          "type": "integer"
+                        },
+                        "mib": {
+                          "type": "integer"
+                        },
+                        "files": {
+                          "type": "integer"
+                        },
+                        "domain": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "port": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "limits": {
+                          "$ref": "#/components/schemas/HostingLimits"
+                        }
+                      },
+                      "required": [
+                        "plan",
+                        "slots",
+                        "mib",
+                        "files",
+                        "domain",
+                        "port"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true,
+                      "description": "Named customer sessions only. Plan-wide ceilings and optional hosting policy for the assigned site."
                     }
                   },
                   "required": [
@@ -2588,7 +2627,7 @@
       "post": {
         "operationId": "hostingAction",
         "summary": "Configure, check or export a Linux hosting stack",
-        "description": "Owner only. Add needs an assigned site. Check resolves the configured hostname using the OS resolver. Export returns DNS records and a Docker Compose document for separate deployment. Remove forgets the configuration locally. These actions never change public DNS or start or stop external containers.",
+        "description": "Owner only. Add needs an assigned site. Check resolves the configured hostname using the OS resolver. Export returns DNS records and a Docker Compose document for separate deployment. Remove forgets the configuration locally. These actions never change public DNS or start or stop external containers. An address in the managed pool must be shared or reserved for the organization that owns the site.",
         "requestBody": {
           "required": true,
           "content": {
@@ -8022,6 +8061,516 @@
           }
         }
       }
+    },
+    "/tenancy": {
+      "get": {
+        "operationId": "tenancyState",
+        "summary": "Read hosting limits, address pool and deployment status",
+        "description": "Owner only. Site limits are effective values after enforcing plan ceilings. Status compares the generated Compose document with the last panel deployment. It does not probe the running host.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "untracked",
+                        "pending",
+                        "ready",
+                        "starting",
+                        "failed"
+                      ]
+                    },
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "limits": {
+                            "$ref": "#/components/schemas/HostingLimits"
+                          },
+                          "slots": {
+                            "type": "integer"
+                          },
+                          "mib": {
+                            "type": "integer"
+                          },
+                          "files": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1000000
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "limits",
+                          "slots",
+                          "mib",
+                          "files"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "sites": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "site": {
+                            "type": "string"
+                          },
+                          "domain": {
+                            "type": "string"
+                          },
+                          "port": {
+                            "type": "integer"
+                          },
+                          "org": {
+                            "type": "string"
+                          },
+                          "plan": {
+                            "type": "string"
+                          },
+                          "address": {
+                            "type": "string",
+                            "format": "ipv4"
+                          },
+                          "keyHash": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "deployment": {
+                            "type": "string"
+                          },
+                          "custom": {
+                            "type": "object",
+                            "properties": {
+                              "cpu": {
+                                "type": "integer",
+                                "minimum": 10,
+                                "maximum": 1600
+                              },
+                              "memory": {
+                                "type": "integer",
+                                "minimum": 64,
+                                "maximum": 32768
+                              },
+                              "processes": {
+                                "type": "integer",
+                                "minimum": 16,
+                                "maximum": 4096
+                              },
+                              "upload": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 65536
+                              },
+                              "readOnly": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "cpu",
+                              "memory",
+                              "processes",
+                              "upload",
+                              "readOnly"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Per-site PHP-FPM CPU percentage, memory MiB and process limit, plus SFTP file MiB and read-only flag. Upload zero means no extra file-size cap.",
+                            "nullable": true
+                          },
+                          "limits": {
+                            "$ref": "#/components/schemas/HostingLimits"
+                          },
+                          "bind": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "site",
+                          "domain",
+                          "port",
+                          "org",
+                          "plan",
+                          "address",
+                          "keyHash",
+                          "deployment",
+                          "custom",
+                          "limits",
+                          "bind"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "orgs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "plan": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "plan"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "addresses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "address": {
+                            "type": "string",
+                            "format": "ipv4"
+                          },
+                          "org": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "shared": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "bind": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "address",
+                          "org",
+                          "shared",
+                          "bind"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "status",
+                    "plans",
+                    "sites",
+                    "orgs",
+                    "addresses"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "manageTenancy",
+        "summary": "Manage hosting limits, IPv4 reservations and SFTP keys",
+        "description": "Owner only. Supply the revision returned by GET. Plan files limit counts current static files per organization, with zero disabling this additional limit. Assign dedicated addresses to the organization before binding. Bind on add restricts the published SFTP socket. Host interfaces and live DNS remain unchanged. Review and reapply Compose after changing PHP, SFTP or keys.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "plan"
+                        ]
+                      },
+                      "revision": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "plan": {
+                        "type": "string"
+                      },
+                      "files": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000000
+                      },
+                      "limits": {
+                        "$ref": "#/components/schemas/HostingLimits"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "revision",
+                      "plan",
+                      "files",
+                      "limits"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "site"
+                        ]
+                      },
+                      "revision": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "site": {
+                        "type": "string"
+                      },
+                      "limits": {
+                        "$ref": "#/components/schemas/HostingLimits"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "revision",
+                      "site",
+                      "limits"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "inherit"
+                        ]
+                      },
+                      "revision": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "site": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "revision",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "add"
+                        ]
+                      },
+                      "revision": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "address": {
+                        "type": "string",
+                        "description": "One IPv4 address or aligned CIDR prefix /24 to /32"
+                      },
+                      "shared": {
+                        "type": "boolean"
+                      },
+                      "bind": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "revision",
+                      "address",
+                      "shared",
+                      "bind"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "reserve"
+                        ]
+                      },
+                      "revision": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "address": {
+                        "type": "string",
+                        "format": "ipv4"
+                      },
+                      "org": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "revision",
+                      "address",
+                      "org"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "release",
+                          "remove"
+                        ]
+                      },
+                      "revision": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "address": {
+                        "type": "string",
+                        "format": "ipv4"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "revision",
+                      "address"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "bind"
+                        ]
+                      },
+                      "revision": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "address": {
+                        "type": "string",
+                        "format": "ipv4"
+                      },
+                      "site": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "revision",
+                      "address",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "rekey"
+                        ]
+                      },
+                      "revision": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "site": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "revision",
+                      "site",
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8091,19 +8640,11 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string",
-            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+            "type": "string"
           },
           "action": {
             "type": "string",
-            "enum": [
-              "create",
-              "update",
-              "rollback",
-              "start",
-              "stop",
-              "delete"
-            ]
+            "description": "Operation name or an owner-only administrative event."
           },
           "time": {
             "type": "integer"
@@ -8343,6 +8884,12 @@
                 },
                 "count": {
                   "type": "integer"
+                },
+                "files": {
+                  "type": "integer"
+                },
+                "fileLimit": {
+                  "type": "integer"
                 }
               },
               "required": [
@@ -8351,7 +8898,9 @@
                 "active",
                 "started",
                 "bytes",
-                "count"
+                "count",
+                "files",
+                "fileLimit"
               ],
               "additionalProperties": false
             }
@@ -8837,6 +9386,43 @@
             "type": "boolean"
           }
         }
+      },
+      "HostingLimits": {
+        "type": "object",
+        "properties": {
+          "cpu": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 1600
+          },
+          "memory": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 32768
+          },
+          "processes": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 4096
+          },
+          "upload": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65536
+          },
+          "readOnly": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cpu",
+          "memory",
+          "processes",
+          "upload",
+          "readOnly"
+        ],
+        "additionalProperties": false,
+        "description": "Per-site PHP-FPM CPU percentage, memory MiB and process limit, plus SFTP file MiB and read-only flag. Upload zero means no extra file-size cap."
       }
     }
   }

@@ -24,6 +24,8 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     busy = false
   let stopEditor
   const pages = {
+    isolation: ['shield-check', L.isolation],
+    addresses: ['network', L.ipPool],
     sections: ['layout-dashboard', L.sections],
     zones: ['network', L.zonesTitle],
     git: ['network', L.gitTitle],
@@ -101,7 +103,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     (['gpu', 'services'].includes(key) && (!overview.scope || overview.buyer)) ||
     ['home', 'sites', 'files', 'log'].includes(key) ||
     (!overview.scope &&
-      (['sections', 'git', 'host', 'web', 'zones'].includes(key) ||
+      (['sections', 'git', 'host', 'web', 'zones', 'isolation', 'addresses'].includes(key) ||
         key === 'assistant' ||
         key === 'settings' ||
         key === 'api' ||
@@ -354,8 +356,8 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
           .map(
             (
               e,
-            ) => `<div class="event">${icon({ create: 'plus', update: 'upload', start: 'play', stop: 'square', delete: 'trash-2', rollback: 'rotate-ccw' }[e.action])}
-    <span>${actions[e.action]} <b>${esc(e.name)}</b></span><time>${when(e.time)}</time></div>`,
+            ) => `<div class="event">${icon({ create: 'plus', update: 'upload', start: 'play', stop: 'square', delete: 'trash-2', rollback: 'rotate-ccw' }[e.action] || 'sliders-horizontal')}
+    <span>${esc(actions[e.action] || [L[e.action.split(' · ')[0]] || e.action.split(' · ')[0], ...e.action.split(' · ').slice(1)].join(' · '))} <b>${esc(e.name)}</b></span><time>${when(e.time)}</time></div>`,
           )
           .join('')
       : `<p class="note">${L.historyEmpty}</p>`
@@ -371,7 +373,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
       [L.siteSize, size(sites.reduce((n, p) => n + p.bytes, 0)), 2],
     ]
     return `<div class="stats">${stats.map(([label, value, img]) => `<article><div><span>${label}</span><b>${value}</b></div><img src="assets/solution-${img}.webp" alt=""></article>`).join('')}</div>
-    <div class="box">${heading(L.mySites, 'sites')}${siteTable(sites.slice(0, 5))}</div>
+    ${hosted.clientQuota()}<div class="box">${heading(L.mySites, 'sites')}${siteTable(sites.slice(0, 5))}</div>
     <div class="lower ${enabled('mcp') ? '' : 'single'}"><div class="box">${heading(L.recent, 'log')}${events(4)}</div>
     ${enabled('mcp') ? `<article class="assistant">${icon('sparkles')}<h2>${L.connectAI}</h2><p>${L.connectAIText}</p>${btn('go', L.configure, 'arrow-up-right', 'white', 'api')}</article>` : ''}</div>`
   }
@@ -605,7 +607,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     shell.innerHTML = `<aside>${logo}
     <div class="node">${icon('monitor')}<div><b>${client ? L.mini : 'Serverus ' + ops.edition()}</b><small>${client ? esc(member ? member.org + ' / ' + member.username : overview.scope) : esc({ windows: 'Windows', linux: 'Linux', macos: 'macOS' }[overview.os] || overview.os)}</small></div><span></span></div>
     <nav>${nav('home')}${!client ? nav('sections') : ''}${canSee('monitor') ? nav('monitor') : ''}${nav('sites')}${nav('files')}${!client ? nav('git') : ''}${canSee('cloud') ? nav('cloud') : ''}${canSee('gpu') ? nav('gpu') : ''}${canSee('environments') ? nav('environments') : ''}${canSee('docker') ? nav('databases') + nav('docker') : ''}${canSee('nodes') ? nav('nodes') : ''}${nav('log')}
-      ${!client ? `<h4>${L.management}</h4>${nav('accounts')}${nav('onboarding')}${nav('billing')}${nav('services')}${canSee('proxmox') ? nav('proxmox') : ''}${nav('hosting')}${nav('zones')}${nav('backups')}${nav('apps')}${nav('mail')}${nav('catalog')}${nav('assistant')}${nav('api')}${nav('host')}${nav('settings')}` : canSee('services') ? nav('services') : ''}${canSee('security') ? nav('security') : ''}</nav>
+      ${!client ? `<h4>${L.management}</h4>${nav('accounts')}${nav('onboarding')}${nav('billing')}${nav('services')}${canSee('proxmox') ? nav('proxmox') : ''}${nav('hosting')}${nav('isolation')}${nav('addresses')}${nav('zones')}${nav('backups')}${nav('apps')}${nav('mail')}${nav('catalog')}${nav('assistant')}${nav('api')}${nav('host')}${nav('settings')}` : canSee('services') ? nav('services') : ''}${canSee('security') ? nav('security') : ''}</nav>
     <div class="aside-foot">${demo && !client && document.documentElement.hasAttribute('data-provider') ? `<a href="../provider/">${icon('network')} ${L.providerDemo}</a>` : ''}${demo ? `<a href="../">${icon('arrow-left')} ${L.backToSite}</a>` : btn('logout', L.logout, 'log-out')}<small>Serverus v${esc(overview.version)}</small></div>
     </aside>
     <div class="workspace">
@@ -625,7 +627,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         ${member ? `<div class="demo-note">${esc(member.org)} / ${esc(member.username)} · ${L[member.role]} · ${esc(member.site)}</div>` : ''}<div class="title"><h1>${title}</h1>
           ${current === 'environments' ? btn('rt-catalog', L.rtManager, 'blocks') + btn('env-new', L.newEnv, 'plus', 'primary') : current === 'home' || current === 'sites' ? (client ? (canEdit() ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : '') : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
         </div>
-        ${{ sections: control.sections, git: control.git, host: control.host, web: control.web, zones: control.zones, apps: commercial.render, mail: commercial.render, onboarding: commercial.render, publisher: commercial.render, cloud: workspace.cloud, gpu: workspace.gpu, security: workspace.security, services: services.services, assistant: services.assistant, catalog: () => '<div class="buttons app-tabs">' + btn('go', L.appsNav, 'blocks', '', 'apps') + btn('go', L.licenseNav, 'shield-check', '', 'publisher') + '</div>' + control.market() + ops.catalog(), monitor: ops.metrics, proxmox: ops.virtual, accounts: hosted.accounts, billing: hosted.billing, hosting: () => hosted.hosting() + services.dns() + ops.deploy(), backups: () => ops.schedule() + hosted.backups(), home, files: features.files, nodes: () => services.nodes() + features.nodes(), databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: () => dockerPage() + services.setup(), api: apiPage, settings }[current]()}
+        ${{ isolation: hosted.isolation, addresses: hosted.addresses, sections: control.sections, git: control.git, host: control.host, web: control.web, zones: control.zones, apps: commercial.render, mail: commercial.render, onboarding: commercial.render, publisher: commercial.render, cloud: workspace.cloud, gpu: workspace.gpu, security: workspace.security, services: services.services, assistant: services.assistant, catalog: () => '<div class="buttons app-tabs">' + btn('go', L.appsNav, 'blocks', '', 'apps') + btn('go', L.licenseNav, 'shield-check', '', 'publisher') + '</div>' + control.market() + ops.catalog(), monitor: ops.metrics, proxmox: ops.virtual, accounts: hosted.accounts, billing: hosted.billing, hosting: () => hosted.hosting() + services.dns() + ops.deploy(), backups: () => ops.schedule() + hosted.backups(), home, files: features.files, nodes: () => services.nodes() + features.nodes(), databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: () => dockerPage() + services.setup(), api: apiPage, settings }[current]()}
       </main>
     </div><button class="shade" data-action="menu" aria-label="${L.closeMenu}"></button>`
     if (current === 'api' && enabled('mcp')) config()

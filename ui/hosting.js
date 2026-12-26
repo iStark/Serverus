@@ -70,7 +70,7 @@ window.serverusHosting = ({
         .map((o) => {
           const p = tier(o),
             used = Math.min(100, (o.bytes * 100) / (p.mib * 1048576))
-          return `<article class="host-org"><div><b>${esc(o.name)}</b><small>${esc(o.plan)} · ${money(p.cents)}</small></div><div><small>${L.sites} · ${o.count} / ${p.slots}</small><progress max="${p.slots}" value="${o.count}"></progress></div><div><small>${size(o.bytes)} / ${size(p.mib * 1048576)}</small><progress max="100" value="${used}"></progress></div></article>`
+          return `<article class="host-org"><div><b>${esc(o.name)}</b><small>${esc(o.plan)} · ${money(p.cents)}</small><small>${L.files} · ${o.files || 0}${o.fileLimit ? ' / ' + o.fileLimit : ''}</small></div><div><small>${L.sites} · ${o.count} / ${p.slots}</small><progress max="${p.slots}" value="${o.count}"></progress></div><div><small>${size(o.bytes)} / ${size(p.mib * 1048576)}</small><progress max="100" value="${used}"></progress></div></article>`
         })
         .join('') || note(L.acctHint),
       plus('subscribe', L.orgCreate),
@@ -147,9 +147,233 @@ window.serverusHosting = ({
       )
     )
   }
+  let tenant,
+    activeTab,
+    filter = ''
+  const linked = (k, title, iconName) => btn('go', title, iconName, activeTab === k ? 'primary' : '', k)
+  const policyNav = () =>
+    `<div class="buttons app-tabs ten-nav">${linked('isolation', L.isolation, 'shield-check')}${linked('addresses', L.ipPool, 'network')}${linked('hosting', L.domains, 'globe')}${badge('Linux · ' + { pending: L.planPending, untracked: L.planUntracked, ready: L.planReady, starting: L.deployStarting, failed: L.failed }[tenant.status], tenant.status === 'ready')}</div>`
+  const badge = (text, on = false) => `<span class="pill ${on ? 'on' : ''}">${esc(text)}</span>`
+  const limitsSummary = (r) =>
+    `<div class="quota-chips">${badge('CPU ' + r.cpu + '%')}${badge('RAM ' + r.memory + ' MiB')}${badge(L.processes + ' ' + r.processes)}${badge(r.readOnly ? L.limitRead : L.limitWrite, !r.readOnly)}${r.upload ? badge('SFTP ≤ ' + r.upload + ' MiB') : ''}</div>`
+  function clientQuota() {
+    const q = overview().quota
+    return !q
+      ? ''
+      : card(
+          L.tier + ' · ' + esc(q.plan),
+          `<p>${L.sites} · ${q.slots}　 ${L.space} · ${q.mib} ${q.files ? '　' + L.files + ' · ' + q.files : ''}</p>` +
+            (q.limits ? `<b>${esc(q.domain)} · SFTP ${q.port}</b>${limitsSummary(q.limits)}` : '') +
+            note(L.limitClient),
+        )
+  }
+  function isolation() {
+    const { plans, sites } = tenant
+    const action = (id, label, icon, n) => btn('hc-t-' + id, label, icon, '', n)
+    return (
+      policyNav() +
+      card(
+        L.limitPlan,
+        note(L.limitHelp) +
+          `<div class="ten-grid">${plans
+            .map(
+              (p) => `<article>
+       <div class="ten-line"><b>${esc(p.name)}</b>${small('hc-t-plan', L.limitPlan, 'sliders-horizontal', p.name)}</div>
+       <small>${p.mib} MiB · ${L.sites} ${p.slots} · ${L.files} ${p.files || '—'}</small>
+       ${limitsSummary(p.limits)}</article>`,
+            )
+            .join('')}</div>` +
+          (!plans.length ? note(L.acctHint) : ''),
+        linked('billing', L.billingNav, 'wallet'),
+      ) +
+      card(
+        L.limitSite,
+        note(L.limitDeploy) +
+          sites
+            .map(
+              (d) => `<article class="ten-site">
+       <div class="ten-line"><b>${esc(d.domain)}</b>${badge(d.custom ? L.limitOverride : d.plan, !!d.custom)}</div>
+       <small>${esc(d.org)} · ${esc(d.site)} · ${esc(d.address)} · SFTP ${d.port} · /public</small>
+       ${limitsSummary(d.limits)}
+       <div class="buttons">${action('site', L.limitSite, 'sliders-horizontal', d.site)}${action('rekey', L.newSftpKey, 'refresh-cw', d.site)}${d.custom ? action('inherit', L.limitInherit, 'rotate-ccw', d.site) : ''}</div>
+       </article>`,
+            )
+            .join('') +
+          (!sites.length ? note(L.hostHelp) : ''),
+        linked('hosting', L.domains, 'globe'),
+      )
+    )
+  }
+  const eligible = (ip, d) => ip.shared || ip.org === d.org
+  function ipRows() {
+    const groups = new Map()
+    for (const d of tenant.sites) {
+      if (!groups.has(d.address)) groups.set(d.address, [])
+      groups.get(d.address).push(d.domain)
+    }
+    const query = filter.toLowerCase().trim()
+    const rows = [...tenant.addresses].sort((a, b) =>
+      a.address.localeCompare(b.address, 'en', { numeric: true }),
+    )
+    return (
+      rows
+        .map((ip) => {
+          const used = groups.get(ip.address) || []
+          const type = ip.shared ? L.ipShared : ip.org ? L.ipReserved : L.ipDedicated
+          const info = [type, ip.org, ...used, ip.bind ? 'SFTP · ' + ip.address : '']
+            .filter(Boolean)
+            .join(' · ')
+          if (query && !(ip.address + ' ' + info).toLowerCase().includes(query)) return ''
+          const button = (id, label) => btn('hc-t-' + id, label, null, '', ip.address)
+          return row(
+            'network',
+            ip.address,
+            info,
+            (!ip.shared && !ip.org && tenant.orgs.length ? button('reserve', L.ipReserve) : '') +
+              (tenant.sites.some((d) => d.address !== ip.address && eligible(ip, d))
+                ? button('bind', L.ipAssign)
+                : '') +
+              (!used.length
+                ? ip.org
+                  ? button('release', L.ipRelease)
+                  : small('hc-t-remove', L.delete, 'trash-2', ip.address)
+                : ''),
+          )
+        })
+        .join('') || note(L.noMatches)
+    )
+  }
+  function addresses() {
+    const pool = tenant.addresses
+    const total = stats([
+      ['network', L.ipAddresses, pool.length],
+      ['users', L.ipShared, pool.filter((a) => a.shared).length],
+      ['shield-check', L.ipReserved, pool.filter((a) => a.org).length],
+    ])
+    return (
+      policyNav() +
+      total +
+      card(
+        L.ipPool,
+        note(L.ipHelp) +
+          (pool.length
+            ? `<label class="search">${icon('search')}<input type="search" value="${esc(filter)}" id="ip-search" aria-label="${L.ipSearch}" placeholder="${L.ipSearch}"></label>
+      <div id="ip-rows">${ipRows()}</div>`
+            : '') +
+          note(L.limitDeploy),
+        plus('t-add', L.ipAdd),
+      )
+    )
+  }
+  document.addEventListener('input', (e) => {
+    if (e.target.id !== 'ip-search') return
+    filter = e.target.value
+    document.getElementById('ip-rows').innerHTML = ipRows()
+  })
+  const checkbox = (name, text, checked = false) =>
+    `<label class="check"><input type="checkbox" name="${name}" ${checked ? 'checked' : ''}>${text}</label>`
+  function editTenant(action, n) {
+    const showForm = (title, body) =>
+      form(
+        't-' + action,
+        title,
+        `<input type="hidden" name="revision" value="${esc(tenant.revision)}">` + body,
+        L.save,
+      )
+    const hidden = (field) => `<input type="hidden" name="${field}" value="${esc(n)}">`
+    const d = tenant.sites.find((d) => d.site === n)
+    const p = tenant.plans.find((p) => p.name === n)
+    if (action === 'plan' || action === 'site') {
+      const plan = action === 'plan'
+      const settings = plan ? p.limits : d.custom || d.limits
+      const field = (k, title, min, max) =>
+        input(k, title, `type="number" value="${settings[k]}" min="${min}" max="${max}"`)
+      return showForm(
+        (plan ? L.limitPlan : L.limitSite) + ' · ' + n,
+        hidden(plan ? 'plan' : 'site') +
+          note(L.limitHelp) +
+          `<div class="rt-cols">
+       ${field('cpu', 'PHP · CPU (%)', 10, 1600)}${field('memory', 'PHP · RAM (MiB)', 64, 32768)}
+       ${field('processes', L.processes, 16, 4096)}${field('upload', L.limitFile, 0, 65536)}</div>` +
+          (plan
+            ? input('files', L.limitFiles, `type="number" value="${p.files}" min="0" max="1000000"`)
+            : '') +
+          checkbox('readOnly', L.limitRead, settings.readOnly) +
+          note(L.limitDeploy),
+      )
+    }
+    if (action === 'add')
+      return showForm(
+        L.ipAdd,
+        input('address', 'IPv4 / CIDR', 'placeholder="192.0.2.1 / 192.0.2.0/28" maxlength="18"') +
+          options('shared', L.ipMode, [
+            ['0', L.ipDedicated],
+            ['1', L.ipShared],
+          ]) +
+          checkbox('bind', L.ipLocal) +
+          note(L.ipHelp),
+      )
+    if (action === 'reserve')
+      return showForm(
+        L.ipReserve + ' · ' + n,
+        hidden('address') +
+          options(
+            'org',
+            L.org,
+            tenant.orgs.map((o) => [o.name]),
+          ),
+      )
+    if (action === 'bind') {
+      const ip = tenant.addresses.find((a) => a.address === n)
+      return showForm(
+        L.ipAssign + ' · ' + n,
+        hidden('address') +
+          options(
+            'site',
+            L.domain,
+            tenant.sites
+              .filter((d) => d.address !== n && eligible(ip, d))
+              .map((d) => [d.site, d.domain + ' · ' + d.address]),
+          ) +
+          note(L.ipHelp) +
+          note(L.limitDeploy),
+      )
+    }
+    if (action === 'rekey')
+      return showForm(
+        L.newSftpKey + ' · ' + d.domain,
+        hidden('site') + input('key', L.publicKey, 'placeholder="ssh-ed25519 AAAA…"') + note(L.limitDeploy),
+      )
+    return showForm(
+      { release: L.ipRelease, remove: L.delete, inherit: L.limitInherit }[action] + ' · ' + n,
+      hidden(action === 'inherit' ? 'site' : 'address') +
+        note(action === 'inherit' ? L.limitDeploy : L.ipHelp),
+    )
+  }
+  async function saveTenant(action, v) {
+    if (action === 'plan' || action === 'site') {
+      v.limits = { readOnly: !!v.readOnly }
+      delete v.readOnly
+      for (const field of ['cpu', 'memory', 'processes', 'upload']) {
+        v.limits[field] = Number(v[field])
+        delete v[field]
+      }
+      if (action === 'plan') v.files = Number(v.files)
+    }
+    if (action === 'add') {
+      v.shared = v.shared === '1'
+      v.bind = !!v.bind
+      v.address = v.address.trim()
+      filter = ''
+    }
+    if (action === 'rekey') v.key = v.key.trim().split(/\s+/).slice(0, 2).join(' ')
+    await request('tenancy', { action, ...v })
+    return done(L.savedConfig)
+  }
   function hosting() {
     const available = data.sites.some((s) => !domains.some((d) => d.site === s.site))
     return (
+      policyNav() +
       card(
         L.domains,
         domains
@@ -205,6 +429,7 @@ window.serverusHosting = ({
   }
   async function act(a, n) {
     const op = a.slice(3)
+    if (op.startsWith('t-')) return editTenant(op.slice(2), n)
     switch (op) {
       case 'plan':
         return form(
@@ -274,7 +499,11 @@ window.serverusHosting = ({
             data.sites.filter((s) => !domains.some((d) => d.site === s.site)).map((s) => [s.site]),
           ) +
             input('domain', L.domain, 'placeholder="shop.example.org" maxlength="253"') +
-            input('address', 'IPv4', 'placeholder="192.0.2.1"') +
+            input('address', 'IPv4', 'placeholder="192.0.2.1" list="pool-options"') +
+            `<datalist id="pool-options">${tenant.addresses
+              .filter((a) => a.shared || a.org)
+              .map((a) => `<option value="${esc(a.address)}">${esc(a.org || L.ipShared)}</option>`)
+              .join('')}</datalist>` +
             input('port', 'SFTP', 'type="number" min="1024" max="65535" value="2222"') +
             input('key', L.publicKey, 'placeholder="ssh-ed25519 AAAA…"') +
             note(demo ? L.demoNote : L.hostHelp),
@@ -329,6 +558,7 @@ window.serverusHosting = ({
   async function submit(form) {
     const action = form.id.slice(3)
     const v = Object.fromEntries(new FormData(form))
+    if (action.startsWith('t-')) return saveTenant(action.slice(2), v)
     if (action === 'restore') {
       let copy
       try {
@@ -370,8 +600,10 @@ window.serverusHosting = ({
     return done()
   }
   async function load(page) {
+    activeTab = page
     if (['accounts', 'billing', 'hosting'].includes(page)) data = await request('accounts')
     if (page === 'hosting') domains = (await request('hosting')).domains
+    if (['addresses', 'isolation', 'hosting'].includes(page)) tenant = await request('tenancy')
   }
-  return { accounts, billing, hosting, backups, load, act, submit }
+  return { accounts, billing, hosting, isolation, addresses, clientQuota, backups, load, act, submit }
 }

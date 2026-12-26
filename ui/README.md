@@ -41,6 +41,10 @@ The workspace script handles sign-in, TOTP enrollment, local S3, mounted drives 
 
 The demo shows an enrolled account and uses sample objects. Uploads to the simulated drive and file manager record names with placeholder contents. The demo never needs an authentication code or real files.
 
+## Isolation and IP management
+
+The owner can open `?page=isolation` and `?page=addresses`. The two pages in `hosting.js` share the current revision from `GET /api/v1/tenancy`. Reload after a conflict. The customer dashboard reads only the quota summary in the authenticated overview. The public demo simulates changes in browser storage. Never enter private keys.
+
 ## Customer portal and applications
 
 The dedicated HTTPS portal uses the same scripts with the portal mode set on the root element. It omits local owner instructions and only accepts a named account. The application catalog, enrollment queue, Mailcow controls and license information live in commercial.js. Keep the portal and owner API on separate listeners. Do not copy secret files into the UI directory.

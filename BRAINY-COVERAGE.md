@@ -1,8 +1,8 @@
-# Hosting feature coverage in Serverus 0.12.0
+# Hosting feature coverage in Serverus 0.13.0
 
 This checklist tracks the 73 tasks visible in the reference [BrainyCP](https://brainycp.com/) section directory. The scope is that directory, including integrations that depend on a particular operating system. Other versions of BrainyCP may have additional functions.
 
-**13 available, 50 partial, 10 missing.** Available means an operator can perform the listed task within the stated scope. Partial means an important operation is missing, including cases with read-only diagnostics. Missing means there is no corresponding workflow. None of these labels certifies production readiness.
+**14 available, 50 partial, 9 missing.** Available means an operator can perform the listed task within the stated scope. Partial means an important operation is missing, including cases with read-only diagnostics. Missing means there is no corresponding workflow. None of these labels certifies production readiness.
 
 The sidebar and status strip are navigation aids. Serverus provides a searchable section directory, a system dashboard, host reports and linked panels. Continuous TCP state counts, individual port indicators and a single cluster-wide dashboard remain open. Local web rules and file scans apply to the embedded listener. External Caddy deployments have a separate configuration.
 
@@ -13,9 +13,9 @@ The sidebar and status strip are navigation aids. Serverus provides a searchable
 | 1 | Server configuration | Partial | Settings, edition presets, service status and opt-in systemd actions. Add host provisioning, time and hostname management. |
 | 2 | Host accounts | Partial | Organizations, subscriptions, site members, invitations and roles. Complete OS-level account lifecycle. |
 | 3 | Host account groups | Partial | Organizations group sites and users. Add reusable resource and permission groups. |
-| 4 | Host account packages | Partial | Plans enforce site and static file quotas. Add quotas for mail, databases, compute and transfer. |
-| 5 | Manage Jail | Missing | Add per-user filesystem and process isolation policies with independent enforcement tests. |
-| 6 | IP address manager | Partial | Host reports show addresses and hosting maps IPv4 addresses to domains. Add pool allocation, binding and release. |
+| 4 | Host account packages | Partial | Plans enforce site count, static storage and file count by organization. Per-site CPU, memory, process and SFTP file ceilings apply through Compose. Add aggregate SFTP disk, mail, database and transfer quotas. |
+| 5 | Manage Jail | Partial | Configure SFTP chroot access, read-only mounts and PHP container limits per domain. Two-customer SFTP isolation is tested. Add OS account and interactive shell isolation. |
+| 6 | IP address manager | Available | Import an IPv4 pool, reserve, assign, bind SFTP to a configured local address and release. OS interface provisioning and IPv6 allocation remain external. |
 | 7 | Update | Available | Verify a signed update feed, check the installed version, apply a verified replacement and retain a backup. Requires a configured publisher. |
 
 ## Webserver
@@ -83,7 +83,7 @@ The sidebar and status strip are navigation aids. Serverus provides a searchable
 | 46 | CMS autoinstaller | Partial | Provision WordPress or Joomla with a database using Compose. Complete CMS setup in its browser wizard. |
 | 47 | Install CMS for user | Missing | Add customer assignment, isolation, quotas and customer-specific credentials at installation. |
 | 48 | File manager | Available | Browse, edit, upload, download, copy, rename and delete static site files. Managed workspaces allow edits to existing public text files. |
-| 49 | SSH server | Partial | Hosting exports key-based SFTP access. Add SSH server configuration, key revocation and account policies. |
+| 49 | SSH server | Partial | The SFTP deployment enforces public-key authentication and allows key replacement. Add separate SSH shell accounts, session audit and server policies. |
 | 50 | CRON | Partial | View available timers or crontab and schedule supported backups. Add scoped job creation, editing and execution history. |
 | 51 | FTP server | Partial | Inspect supported Linux FTP services and deploy SFTP separately. Add FTP and FTPS account, quota and TLS configuration. |
 | 52 | Web shell | Missing | Provide an isolated, authorized terminal with session limits, audit and revocation. |
@@ -136,7 +136,7 @@ The sidebar and status strip are navigation aids. Serverus provides a searchable
 
 ## Release criteria for provider use
 
-1. Exercise account isolation, quotas, IP allocation and recovery on separate Linux hosts. Include a restore of a whole customer, including permissions and secrets, in an isolated environment.
+1. Extend the two-customer rootless container tests to separate Linux hosts. Exercise cgroup enforcement, IP routing and recovery. Include a restore of a whole customer, including permissions and secrets, in an isolated environment.
 2. Stage DNS changes with a real primary and secondary. Test SMTP delivery, TLS renewal, SPF and DKIM verification, failed deliveries and spam filtering on disposable test domains.
 3. Validate firewall and service changes with a recovery channel. Verify access controls, rollback and retained audit events for each privileged action.
 4. Test customer self-service and delegated administration for every resource. Record the platform, service versions and evidence for each completed task before promoting a partial row.

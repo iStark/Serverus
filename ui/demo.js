@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.12.0',
+    version: '0.13.0',
     scope: null,
     containers: [
       {
@@ -42,7 +42,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.12.0'
+  db.version = '0.13.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -653,7 +653,11 @@ function simulate(path, body) {
   if (area === 'deploy') {
     if (!db.domains?.length) throw Error(L.badDomain)
     if (body) {
-      db.deployed = { state: 'ready', started: Math.floor(Date.now() / 1000) }
+      db.deployed = {
+        state: 'ready',
+        sequence: db.resources?.sequence,
+        started: Math.floor(Date.now() / 1000),
+      }
       save()
       return { ok: true }
     }
@@ -666,7 +670,7 @@ function simulate(path, body) {
       dns: db.domains.map((d) => d.domain + '. 300 IN A ' + d.address).join('\n'),
     }
   }
-  if (area === 'accounts' || area === 'hosting') {
+  if (area === 'accounts' || area === 'hosting' || area === 'tenancy') {
     if (scope) throw Error(L.ownerOnly)
     const period = new Date().toISOString().slice(0, 7)
     const a = (db.accounts ??= {
@@ -699,11 +703,130 @@ function simulate(path, body) {
     }
     const org = a.orgs.find((o) => o.name === item.org)
     let result = { ok: true }
+    const resources = (db.resources ??= {
+      sequence: 1,
+      pool: [
+        { address: '192.0.2.1', shared: 1, bind: 0, org: null },
+        { address: '192.0.2.10', shared: 0, bind: 0, org: 'north-studio' },
+        { address: '192.0.2.11', shared: 0, bind: 0, org: null },
+      ],
+      limits: {},
+      overrides: {},
+    })
+    const defaults = { cpu: 100, memory: 512, processes: 128, upload: 0, readOnly: false }
+    const config = (name) => resources.limits['$' + name] || { limits: defaults, files: 0 }
+    const restrict = (p, s) =>
+      !s
+        ? p
+        : {
+            cpu: Math.min(p.cpu, s.cpu),
+            memory: Math.min(p.memory, s.memory),
+            processes: Math.min(p.processes, s.processes),
+            readOnly: p.readOnly || s.readOnly,
+            upload:
+              Math.min(p.upload || Infinity, s.upload || Infinity) === Infinity
+                ? 0
+                : Math.min(p.upload || Infinity, s.upload || Infinity),
+          }
+    if (area === 'tenancy') {
+      const orgs = a.orgs.filter((o) => o.active)
+      const sites = db.domains.map((d) => {
+        const org = a.sites.find((x) => x.site === d.site)?.org
+        const plan = orgs.find((o) => o.name === org)?.plan
+        const custom = resources.overrides['$' + d.site]
+        return { ...d, org, plan, custom, limits: restrict(config(plan).limits, custom) }
+      })
+      const plans = a.plans.map((p) => ({ ...p, ...config(p.name) }))
+      if (!body) {
+        save()
+        return {
+          addresses: resources.pool,
+          orgs,
+          sites,
+          plans,
+          status: !db.deployed
+            ? 'untracked'
+            : db.deployed.sequence === resources.sequence
+              ? 'ready'
+              : 'pending',
+          revision: String(resources.sequence),
+        }
+      }
+      if (item.revision !== String(resources.sequence)) throw Error(L.staleRevision)
+      const ip = resources.pool.find((x) => x.address === item.address)
+      const d = db.domains.find((x) => x.site === item.site)
+      const used = db.domains.some((x) => x.address === item.address)
+      if (op === 'plan') {
+        if (
+          item.files &&
+          orgs
+            .filter((o) => o.plan === item.plan)
+            .some(
+              (o) =>
+                a.sites
+                  .filter((x) => x.org === o.name)
+                  .reduce((sum, x) => sum + (db.projects.find((p) => p.name === x.site)?.files || 0), 0) >
+                item.files,
+            )
+        )
+          throw Error(L.overQuota)
+        resources.limits['$' + item.plan] = { files: item.files, limits: item.limits }
+      } else if (op === 'site') resources.overrides['$' + item.site] = item.limits
+      else if (op === 'inherit') delete resources.overrides['$' + item.site]
+      else if (op === 'add') {
+        const [addr, mask = '32', ...extra] = item.address.split('/')
+        const parts = addr.split('.')
+        const length = 2 ** (32 - Number(mask))
+        if (
+          extra.length ||
+          parts.length !== 4 ||
+          !/^([2][4-9]|3[012])$/.test(mask) ||
+          parts.some((n) => !/^(0|[1-9]\d{0,2})$/.test(n) || Number(n) > 255) ||
+          ['0', '127'].includes(parts[0]) ||
+          Number(parts[0]) >= 224 ||
+          addr.startsWith('169.254.') ||
+          Number(parts[3]) % length
+        )
+          throw Error(L.ipInvalid)
+        const skip = length > 2 ? 1 : 0
+        if (resources.pool.length + length - 2 * skip > 4096) throw Error(L.ipInvalid)
+        for (let i = skip; i < length - skip; i++) {
+          const address = [...parts.slice(0, 3), Number(parts[3]) + i].join('.')
+          const owners = new Set(sites.filter((d) => d.address === address).map((d) => d.org))
+          if (resources.pool.some((x) => x.address === address) || (!item.shared && owners.size > 1))
+            throw Error(L.ipUnavailable)
+          resources.pool.push({
+            address,
+            shared: Number(item.shared),
+            bind: Number(item.bind),
+            org: item.shared ? null : [...owners][0] || null,
+          })
+        }
+      } else if (op === 'reserve' && ip && !ip.org && !ip.shared && org?.active) ip.org = org.name
+      else if (op === 'release' && ip?.org && !used) ip.org = null
+      else if (op === 'remove' && ip && !ip.org && !used)
+        resources.pool = resources.pool.filter((p) => p !== ip)
+      else if (
+        op === 'bind' &&
+        d &&
+        ip &&
+        (ip.shared || ip.org === sites.find((s) => s.site === d.site)?.org)
+      )
+        d.address = item.address
+      else if (op !== 'rekey') throw Error(L.ipUnavailable)
+      resources.sequence++
+      save()
+      return { ok: true }
+    }
+
     if (area === 'hosting') {
       if (op === 'add') {
         const { domain, site, port, address } = item.entry
         if (db.domains.some((d) => d.domain === domain || d.port === port || d.site === site))
           throw Error(L.badDomain)
+        const ip = resources.pool.find((a) => a.address === address)
+        if (ip && !ip.shared && ip.org !== a.sites.find((a) => a.site === site)?.org)
+          throw Error(L.ipUnavailable)
         db.domains.push({ domain, site, port, address })
       } else if (op === 'remove') db.domains = db.domains.filter((d) => d.site !== item.site)
       else if (op === 'check')
@@ -736,10 +859,16 @@ function simulate(path, body) {
     } else if (op === 'paid') a.invoices.find((i) => i.id === item.id).paid = 1
     const assigned = (site) => a.sites.some((s) => s.site === site)
     db.domains = db.domains.filter((d) => assigned(d.site))
+    for (const ip of resources.pool) if (!a.orgs.some((o) => o.active && o.name === ip.org)) ip.org = null
+    for (const k of Object.keys(resources.overrides))
+      if (!db.domains.some((d) => '$' + d.site === k)) delete resources.overrides[k]
+    if (op) resources.sequence++
     a.members = a.members.filter((m) => assigned(m.site))
     for (const o of a.orgs) {
       const assigned = a.sites.filter((s) => s.org === o.name)
       o.count = assigned.length
+      o.files = assigned.reduce((sum, s) => sum + (db.projects.find((p) => p.name === s.site)?.files || 0), 0)
+      o.fileLimit = config(o.plan).files
       o.bytes = assigned.reduce((t, s) => t + db.projects.find((p) => p.name === s.site).bytes, 0)
     }
     save()
@@ -863,7 +992,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.12.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.13.0', os: 'Linux' }
   }
 
   if (area === 'runtime' && name === 'install') {

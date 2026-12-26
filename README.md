@@ -1,4 +1,4 @@
-# Serverus Local 0.12.0
+# Serverus Local 0.13.0
 
 Run PHP, Nginx, Apache or Node.js locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -10,9 +10,9 @@ Choose a build for your computer. Each wizard includes the panel and opens local
 
 | System | Installer | Open |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
-| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
-| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
 
 Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
 
@@ -21,20 +21,20 @@ Preview builds lack a publisher signature and Apple notarization. Your OS may bl
 **Windows x64, PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/install.ps1 | iex
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/install.ps1 | iex
 ```
 
 **Linux or macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/install.sh | sh
 ```
 
 Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
 
 The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
 
-For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.13.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
 
 ### Installation options
 
@@ -389,6 +389,33 @@ secret_access_key = REPLACE_WITH_SECRET
 
 Restrict the file to the service account (mode 0600 on Unix). Use a noninteractive configuration and grant access only to the intended bucket and prefix. Enter the bucket name in the panel. Each upload gets a unique key under `serverus/<instance>/<site>/`. Download a local or S3 copy from history to check its recorded digest, then use **Restore** to publish it. Keep independent copies of the profile and recovery credentials.
 
+## Hosting isolation and quotas
+
+Open **Isolation and quotas** as the owner. Create a plan in Billing if needed. Use the settings button on a plan to set the current static file count allowed per organization. Zero disables this extra limit. Existing site and storage quotas still apply. The customer list shows file usage. Counts include files in current static versions and exclude retained backups. Assignment, uploads, edits, Git publication, restore and rollback must fit the plan. These checks take effect immediately.
+
+Set the following per-site limits under the plan. The same form on a domain can restrict the values further. **Use plan limits** removes the override. A named customer sees the assigned site's policy and the organization's plan ceilings.
+
+| Setting | Range | Application |
+| --- | --- | --- |
+| PHP-FPM CPU | 10 to 1600 percent | 100 percent represents one CPU |
+| PHP-FPM memory | 64 to 32768 MiB | Container memory ceiling |
+| PHP-FPM processes | 16 to 4096 | Container process limit |
+| SFTP file size | 0 to 65536 MiB | Zero disables the extra limit on each file |
+| SFTP read-only | On or off | Enforced if either the plan or the domain requires it |
+
+Use **Replace SFTP key** with an Ed25519 public key. Review and apply the new Linux deployment to change PHP limits, mounts or access keys. The status label compares the generated [Compose configuration](https://docs.docker.com/reference/compose-file/container-spec/) to the last deployment recorded by this panel. It cannot verify current host health or an external manual deployment. Existing external services continue with their previous settings until redeployed.
+
+Each domain has a separate SFTP container and data volume. The [OpenSSH policy](https://man.openbsd.org/sshd_config) restricts the session to internal SFTP inside the user's home, disables forwarding and uses public keys only. The optional [read-only mode](https://man.openbsd.org/sftp-server) is paired with a read-only data mount. A failed transfer can leave a partial file. A file-size cap does not enforce total disk use. Apply filesystem quotas separately. Check Docker resource support on the target host before selling capacity.
+
+## IPv4 address pool
+
+1. Open **IP address pool** and add an IPv4 address or aligned network from `/24` to `/32`. Import skips the network and broadcast addresses for networks larger than two addresses. The inventory holds up to 4096 entries. An overlapping range is rejected as a unit.
+2. Choose a shared address for multiple customers or reserve a dedicated address for one active organization. Importing an existing dedicated address with one owner reserves it automatically. Addresses outside the pool can still be entered manually.
+3. Choose **Assign IP** for an existing domain or specify the address when adding a domain. Check DNS and publish the record separately. To restrict SFTP to one interface, enable binding when adding an address already configured on the Linux deployment host. Otherwise SFTP keeps its previous published port behavior. Caddy uses its existing HTTP and HTTPS bindings.
+4. Move or remove all domains using an address before releasing it. Canceling an organization clears its reservations locally. Verify that old external services, DNS records and port assignments have been retired before reusing addresses. The panel does not add or delete host network interfaces.
+
+The [REST API](openapi.json) documents `GET /api/v1/tenancy` and the revision required for each owner update. Fetch the state again after another operator changes it.
+
 ## Export shared hosting for Linux
 
 This optional preview generates deployment files for a separate Linux host. It uses a Caddy gateway and a separate Nginx server, PHP-FPM process pool, SFTP service and data volume per site. The PHP container reads the public files through a read-only mount and uses an internal network. Static uploads remain in SQLite. They never run as PHP.
@@ -406,7 +433,7 @@ docker compose ps
 
 5. Verify the SSH host key through a trusted channel, then connect as `client` with the customer's private key. Upload the site to `/public`. For an example domain and SFTP port, run `sftp -P 2222 client@shop.example.org`. Test the HTTPS address and back up the Docker volumes separately.
 
-Re-export and reconcile changes on the deployment host. Removing a local domain or canceling a subscription leaves existing external services running. A new domain registration gets fresh volume identifiers. Local plan quotas cover SQLite sites only. Apply independent filesystem quotas, monitoring, image updates and backup policies on the Linux host before serving customers. Cloudflare A records can be applied separately. Other DNS providers and external container cleanup require manual work.
+Re-export and reconcile changes on the deployment host. Removing a local domain or canceling a subscription leaves existing external services running. A new domain registration gets fresh volume identifiers. Local storage and aggregate file quotas cover SQLite sites only. Apply independent filesystem quotas, monitoring, image updates and backup policies on the Linux host before serving customers. Cloudflare A records can be applied separately. Other DNS providers and external container cleanup require manual work.
 
 ### Deploy from the Linux panel
 

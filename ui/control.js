@@ -73,10 +73,10 @@ window.serverusControl = ({
   }
   function sections() {
     const groups = [
-      [L.management, ['accounts', 'onboarding', 'billing', 'services', 'settings', 'catalog']],
+      [L.management, ['accounts', 'onboarding', 'isolation', 'billing', 'services', 'settings', 'catalog']],
       [L.webGroup, ['sites', 'web', 'environments', 'files', 'git', 'apps']],
       [L.dataGroup, ['databases', 'docker', 'cloud', 'gpu', 'backups', 'nodes', 'proxmox']],
-      [L.commsGroup, ['hosting', 'zones', 'mail', 'security', 'publisher', 'api', 'assistant']],
+      [L.commsGroup, ['hosting', 'zones', 'addresses', 'mail', 'security', 'publisher', 'api', 'assistant']],
       [L.hostTools, ['monitor', 'host', 'log']],
     ]
     const tile = (key, text, op = 'go', name = key) =>
