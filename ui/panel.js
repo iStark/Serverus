@@ -277,9 +277,30 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     notify,
     overview: () => overview,
   })
+  let mcpTransport
+  const wizard = window.serverusFirstRun({
+    L,
+    $,
+    esc,
+    icon,
+    code,
+    btn,
+    size,
+    request,
+    show,
+    modal,
+    picker,
+    demo,
+    validName,
+    ops,
+    overview: () => overview,
+    refresh,
+    go: (page) => act('go', page),
+  })
   async function refresh() {
     overview = await request('overview')
     if (!Object.hasOwn(pages, current) || !canSee(current)) current = 'home'
+    if (current === 'api' && enabled('mcp')) mcpTransport = (await request('first-run')).transport
     if (current === 'environments') environments = await request('environments')
     if (portal)
       for (const p of overview.projects) {
@@ -473,7 +494,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   function apiPage() {
     const mcpBlock = `<div class="box article"><h2>${L.assistantSetup}</h2>
     <p>${L.assistantSetupText}</p>
-    <label>${L.projectName}<input id="mcp-name" value="${esc(overview.projects[0]?.name || 'studio')}" required maxlength="48"></label>
+    <label>${L.projectName}<input id="mcp-name" value="${esc(overview.profile?.project || overview.projects[0]?.name || 'studio')}" required maxlength="48"></label>
     <label class="check"><input type="checkbox" id="allow">${L.allowUpdate}</label>
     ${code('config', '')}
     <p>${L.toolHelp}</p><p>${L.mcpExtra}</p></div>`
@@ -489,11 +510,12 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     const args = ['mcp', '--project', name]
     if ($('#allow').checked) args.push('--allow-update')
     $('#config').textContent = validName(name)
-      ? JSON.stringify({ mcpServers: { serverus: { command: 'serverus', args } } }, null, 2)
+      ? JSON.stringify({ mcpServers: { serverus: { ...mcpTransport, args } } }, null, 2)
       : L.slugHelp
   }
   function settings() {
-    return `<div class="box article"><h2>${L.modules}</h2>
+    return `<div class="box article"><h2>${L.firstRun}</h2><p>${L.firstIntro}</p>${btn('first-open', L.firstRun, 'sliders-horizontal')}</div>
+    <div class="box article"><h2>${L.modules}</h2>
     <p>${L.moduleHelp}</p>${btn('go', L.moduleStore, 'puzzle', 'primary', 'catalog')}
     ${[
       ['environments', L.environments, L.envSwitch],
@@ -702,6 +724,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     }
   })
   async function act(a, n) {
+    if (a.startsWith('first-')) return wizard.act(a.slice(6), n)
     if (a.startsWith('biz-')) return commercial.act(a, n)
     if (a.startsWith('ws-')) return workspace.act(a, n)
     if (a.startsWith('svc-')) return services.act(a, n)
@@ -843,9 +866,14 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     workspace.act('ws-begin').catch(fail)
     return
   }
-  refresh().catch((e) => {
-    if ($('.loading'))
-      shell.innerHTML = `<div class="signin box">${logo}${picker}<p>${L.offline}</p>${btn('refresh', L.refresh, 'refresh-cw')}</div>`
-    if (!$('#ws-signin')) fail(e)
-  })
+  refresh()
+    .then(() => {
+      if (!portal && !overview.scope && (overview.profile?.pending || (demo && location.hash === '#setup')))
+        return wizard.act('open')
+    })
+    .catch((e) => {
+      if ($('.loading'))
+        shell.innerHTML = `<div class="signin box">${logo}${picker}<p>${L.offline}</p>${btn('refresh', L.refresh, 'refresh-cw')}</div>`
+      if (!$('#ws-signin')) fail(e)
+    })
 })

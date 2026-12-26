@@ -1,6 +1,10 @@
 # Serverus UI
 
-The browser client uses plain HTML, CSS and JavaScript. There is no build step. `index.html` loads `i18n.js`, `services.js`, `commercial.js`, `workspace.js`, `ops.js`, `hosting.js`, `features.js` and `panel.js` in that order. The client calls the REST API on the same origin. See `assets/base.css` for shared colors, typography, buttons and dialogs. Panel layout lives in `panel.css`.
+The browser client uses plain HTML, CSS and JavaScript. There is no build step. `index.html` loads `i18n.js`, `services.js`, `commercial.js`, `workspace.js`, `ops.js`, `hosting.js`, `features.js`, `first-run.js` and `panel.js` in that order. The client calls the REST API on the same origin. See `assets/base.css` for shared colors, typography, buttons and dialogs. Panel layout lives in `panel.css`.
+
+## Initial setup
+
+`first-run.js` and `first-run.css` implement the owner wizard. It opens for new interactive profiles or from Settings. The wizard uses the owner-only `first-run` endpoint. In the demo use `demo/#setup` to simulate the flow in browser storage. The exported MCP configuration contains the local executable and profile paths.
 
 ## Edit locally
 

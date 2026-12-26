@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.9.0",
+    "version": "0.10.0",
     "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders. Owner setup and member links expire upon TOTP enrollment. Use the resulting session bearer for browser access. The local OS owner session remains available for CLI and MCP. The optional client portal listens on a separate loopback port behind HTTPS. Send browser requests to the configured HTTPS origin. It only accepts named members and offers a subset of the local API. An invitation authorizes TOTP enrollment only on that listener."
   },
   "servers": [
@@ -115,6 +115,9 @@
                     },
                     "buyer": {
                       "type": "boolean"
+                    },
+                    "profile": {
+                      "$ref": "#/components/schemas/FirstRunProfile"
                     }
                   },
                   "required": [
@@ -1616,6 +1619,11 @@
                         "enum": [
                           "enroll"
                         ]
+                      },
+                      "keepExisting": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "If a grant already exists, return alreadyEnrolled instead of replacing it."
                       }
                     },
                     "required": [
@@ -2499,7 +2507,7 @@
       "put": {
         "operationId": "applyEdition",
         "summary": "Apply a module preset",
-        "description": "Owner only. Local turns on development environments and disables sharing, deployment and Proxmox. Server and Provider stop managed development servers and enable sharing and deployment. Provider also enables Proxmox. Each preset enables Docker, MCP, monitoring and scheduled backups.",
+        "description": "Owner only. Local enables development servers. Server enables sharing and deployment. Hosting combines those features. Provider adds Proxmox to Server. Node enables only monitoring and scheduled backups. Switching may stop development servers and revoke temporary client access. System packages are unchanged.",
         "responses": {
           "200": {
             "description": "Success",
@@ -2537,7 +2545,9 @@
               "enum": [
                 "local",
                 "server",
-                "provider"
+                "hosting",
+                "provider",
+                "node"
               ]
             }
           }
@@ -6045,6 +6055,81 @@
           }
         }
       }
+    },
+    "/first-run": {
+      "get": {
+        "operationId": "firstRunPlan",
+        "summary": "Inspect owner setup, available roles, package plans and MCP launch settings",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstRunPlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "configurePanel",
+        "summary": "Apply a role and optional packages or skip the first-run prompt",
+        "description": "Owner only. Pass the revision returned by GET. Inspect and approve package commands before requesting installation. An error leaves module settings unchanged. Already installed packages stay on disk. A successful role change may revoke client links and stop dev servers. Node pairing remains a separate explicit action.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirstRunChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstRunResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6508,6 +6593,258 @@
           "key"
         ],
         "additionalProperties": false
+      },
+      "FirstRunProfile": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "local",
+              "server",
+              "hosting",
+              "provider",
+              "node",
+              null
+            ],
+            "nullable": true
+          },
+          "project": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 48,
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+          }
+        },
+        "required": [
+          "pending",
+          "revision",
+          "role",
+          "project"
+        ],
+        "nullable": true
+      },
+      "FirstRunPackage": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string",
+            "enum": [
+              "php",
+              "nginx",
+              "apache",
+              "docker"
+            ]
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "download": {
+            "type": "boolean"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "tool",
+          "ready",
+          "download"
+        ]
+      },
+      "FirstRunPlan": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/FirstRunProfile"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "local",
+                    "server",
+                    "hosting",
+                    "provider",
+                    "node"
+                  ]
+                },
+                "available": {
+                  "type": "boolean"
+                },
+                "modules": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "available",
+                "modules"
+              ]
+            }
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FirstRunPackage"
+            }
+          },
+          "transport": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "command",
+              "env"
+            ]
+          }
+        },
+        "required": [
+          "profile",
+          "roles",
+          "components",
+          "transport"
+        ]
+      },
+      "FirstRunChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "skip"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0,
+                "format": "int64"
+              }
+            },
+            "required": [
+              "action",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "apply"
+                ]
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "local",
+                  "server",
+                  "hosting",
+                  "provider",
+                  "node"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0,
+                "format": "int64"
+              },
+              "project": {
+                "type": "string",
+                "nullable": true,
+                "maxLength": 48,
+                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$",
+                "description": "A project name enables MCP for the generated connector. Omit or set null to disable the MCP module."
+              },
+              "allowUpdate": {
+                "type": "boolean",
+                "default": false
+              },
+              "install": {
+                "type": "array",
+                "uniqueItems": true,
+                "maxItems": 4,
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "php",
+                    "nginx",
+                    "apache",
+                    "docker"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "action",
+              "role",
+              "revision"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "FirstRunResult": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/FirstRunProfile"
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FirstRunPackage"
+            }
+          },
+          "mcp": {
+            "type": "object",
+            "nullable": true,
+            "description": "MCP client JSON containing absolute executable and profile paths. No credentials."
+          }
+        },
+        "required": [
+          "profile"
+        ]
       }
     }
   }

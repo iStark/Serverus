@@ -1,0 +1,252 @@
+dialog:has(.first-run) {
+  width: min(678px, calc(100% - 24px));
+  padding: 28px 32px;
+}
+dialog:has(.first-run) #modal-title {
+  margin: 2px 115px 20px 0;
+  font-size: 26px;
+}
+.first-run .first-language {
+  position: absolute;
+  right: 68px;
+  top: 17px;
+}
+.first-run .locale-picker {
+  margin: 0;
+}
+.first-run ol {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  margin: 0 0 20px;
+}
+.first-run li {
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+}
+.first-run li:not(:last-child)::after {
+  content: '';
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+  margin-left: 6px;
+}
+.first-run li b {
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex: none;
+}
+.first-run li.reached {
+  color: var(--accent);
+}
+.first-run li.reached b {
+  background: var(--mint);
+}
+.first-run li[aria-current] b {
+  background: var(--accent);
+  color: var(--page);
+}
+.first-run h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 21px;
+}
+.first-list {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+.first-choice {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 42px minmax(0, 1fr) 22px;
+  text-align: left;
+  padding: 13px 15px;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 16px;
+}
+.first-choice .badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+.first-choice small {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.first-choice > .icon {
+  color: var(--line);
+}
+.first-choice:disabled {
+  cursor: default;
+}
+.first-choice:not(:disabled):hover {
+  border-color: var(--accent);
+}
+.first-choice[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--mint);
+}
+.first-choice[aria-pressed='true'] > .icon,
+.first-ready {
+  color: var(--accent);
+}
+.first-choice[aria-pressed='true'] .badge {
+  background: var(--accent);
+  color: var(--page);
+}
+.first-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 18px 0;
+}
+.first-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  align-items: center;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  cursor: pointer;
+}
+.first-item input {
+  grid-row: span 2;
+}
+.first-item small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.first-item:has(input:checked) {
+  background: var(--mint);
+  border-color: var(--accent);
+}
+.first-item:has(input:disabled) {
+  cursor: default;
+}
+.first-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.42;
+  cursor: pointer;
+}
+.first-run input[type='checkbox'] {
+  margin: 1px 0 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.first-run footer {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 22px;
+}
+.first-run footer .primary {
+  background: var(--accent);
+  color: var(--page);
+}
+.first-commands,
+.first-summary {
+  background: var(--soft);
+  border-radius: 16px;
+  padding: 18px;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+.first-summary b {
+  display: block;
+  font-size: 14px;
+  margin: 12px 0 2px;
+}
+.first-run .first-warning,
+.first-demo {
+  font-size: 14px;
+  margin: 10px 0;
+}
+.first-run .first-demo {
+  background: var(--mint);
+  padding: 10px;
+  border-radius: 12px;
+}
+.first-run .snippet pre {
+  max-height: 250px;
+  overflow: auto;
+}
+.first-run .error {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 570px) {
+  dialog:has(.first-run) {
+    padding: 20px 16px;
+  }
+  dialog:has(.first-run) #modal-title {
+    font-size: 22px;
+    margin-right: 100px;
+  }
+  .first-run .first-language {
+    top: 14px;
+    right: 54px;
+  }
+  .first-run li {
+    flex-direction: column;
+    text-align: center;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .first-run ol {
+    gap: 5px;
+    align-items: flex-start;
+  }
+  .first-run li:not(:last-child)::after {
+    display: none;
+  }
+  .first-choice {
+    grid-template-columns: 31px minmax(0, 1fr) 17px;
+    padding: 11px 9px;
+    gap: 8px;
+  }
+  .first-choice .badge {
+    width: 31px;
+    height: 31px;
+    border-radius: 10px;
+    font-size: 14px;
+  }
+  .first-choice small {
+    font-size: 13px;
+  }
+  .first-grid {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .first-item {
+    padding: 10px 12px;
+  }
+  .first-run footer .btn {
+    padding: 0 14px;
+    flex: auto;
+    font-size: 14px;
+  }
+}

@@ -102,7 +102,9 @@ window.serverusOps = ({
   const presets = {
     local: ['Local', L.editionLocal, 'laptop', true, false, false, false],
     server: ['Server', L.editionServer, 'server', false, true, true, false],
+    hosting: ['Hosting', L.editionHosting, 'globe', true, true, true, false],
     provider: ['Provider', L.editionProvider, 'network', false, true, true, true],
+    node: ['Node', L.editionNode, 'cpu', false, false, false, false, false, false],
   }
   const modules = [
     ['environments', L.environments, L.envSwitch, 'terminal'],
@@ -114,11 +116,11 @@ window.serverusOps = ({
     ['deploy', L.deployStack, L.deployHint, 'cloud'],
     ['proxmox', 'Proxmox VE', L.vmHint, 'server'],
   ]
-  const keys = ['environments', 'sharing', 'deploy', 'proxmox']
+  const keys = ['environments', 'sharing', 'deploy', 'proxmox', 'docker', 'mcp']
   const chosen = ([, , , ...flags]) =>
-    keys.every((k, n) => enabled(k) === flags[n]) && ['monitor', 'snapshots', 'docker', 'mcp'].every(enabled)
+    keys.every((k, n) => enabled(k) === (flags[n] ?? true)) && ['monitor', 'snapshots'].every(enabled)
   function edition() {
-    return Object.values(presets).find(chosen)?.[0] || ''
+    return Object.values(presets).find(chosen)?.[0] || presets[overview().profile?.role]?.[0] || ''
   }
   function catalog() {
     const tiles = Object.entries(presets)
@@ -233,7 +235,7 @@ window.serverusOps = ({
       const changes = modules
         .map(([key, title]) => {
           const i = keys.indexOf(key)
-          const state = i < 0 || preset[i + 3]
+          const state = i < 0 || (preset[i + 3] ?? true)
           if (state === enabled(key)) return ''
           return `<div class="edition-change"><span>${title}</span><b>${state ? L.enableNow : L.disableNow}</b></div>`
         })
@@ -346,5 +348,5 @@ window.serverusOps = ({
       error = e.message
     }
   }
-  return { edition, load, act, submit, catalog, metrics, schedule, virtual, deploy }
+  return { edition, presets, modules, load, act, submit, catalog, metrics, schedule, virtual, deploy }
 }

@@ -1,4 +1,4 @@
-# Serverus Local 0.9.0
+# Serverus Local 0.10.0
 
 Run PHP, Nginx or Apache locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -8,9 +8,9 @@ Choose a build for your computer. Each wizard includes the panel and opens local
 
 | System | Installer | Open |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
-| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
-| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
 
 Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
 
@@ -19,26 +19,46 @@ Preview builds lack a publisher signature and Apple notarization. Your OS may bl
 **Windows x64, PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/install.ps1 | iex
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/install.ps1 | iex
 ```
 
 **Linux or macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/install.sh | sh
 ```
 
 Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
 
 The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
 
-For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.10.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
 
 ### Installation options
 
 - From an extracted archive, use `serverus install --gui` to open the wizard or `serverus install --dry-run` to print the destination. Use `--prefix DIRECTORY` for a separate installation without shortcuts. Use `--start` to launch the desktop panel after installation.
 - Quit Serverus before reinstalling. The installer stores a `.serverus-install.sha256` receipt beside the binary. It refuses to overwrite an unrelated file. Project data, accounts and settings remain in the current profile.
 - To remove an installation, first stop the panel and any user service. Remove only its binary, receipt and any shortcut you installed. The shortcuts are the Start menu entry on Windows, `~/Applications/Serverus.app` on macOS and the `applications/serverus.desktop` entry plus `icons/hicolor/scalable/apps/serverus.svg` under the Linux user data directory. Keep the profile to retain sites and configuration.
+
+## First launch
+
+Start the installed panel and open the owner page. A new interactive profile opens the setup wizard. Existing installations and projects started with `serverus up` keep their current settings. To run setup later, open **Settings → Set up Serverus**.
+
+1. Choose [Local, Server, Hosting, Provider or Node](#choose-an-edition). Setup previews which modules will be enabled or disabled.
+2. Select optional packages. Local and Hosting can prepare PHP, Nginx and Apache. Docker is optional in every preset except Node. Leaving the boxes empty skips downloads. Windows checks pinned runtime archives and uses WinGet for Docker Desktop. macOS requires Homebrew. Linux uses APT or DNF when available. Package availability depends on the configured repositories. System commands can request administrative access, install dependencies and start network services. Review them before confirming. Desktop Linux can use pkexec. A headless session needs sufficient privileges for the displayed commands. Manual installation is also supported.
+3. Choose an MCP project or disable the connector. Confirm the settings. Download `serverus-mcp.json` or copy it to a local MCP client on this computer. The configuration contains absolute paths and the panel port. It includes no session credentials. The connector can read the specified project and create it if missing. Allow updates only if the assistant should also edit or replace the site and control its state. Keep the panel running.
+4. For Node, issue a private code and connect from **Nodes** on the controlling panel via the existing SSH or loopback forwarding options. Changing the preset does not revoke previous node connections.
+
+With the panel running under the same OS account, `serverus configure` prints the current profile, available roles, package plans and MCP transport. Use the full path to the executable if needed. These are separate examples.
+
+```sh
+serverus configure --role local --project studio --install php,nginx
+serverus configure --role hosting --project client-site
+serverus configure --role provider --no-mcp
+serverus configure --role node --enroll
+```
+
+The CLI applies the selected role immediately. The optional `--install` flag authorizes installation of the listed packages. The CLI enables MCP by default for all roles except Node. Pass `--project NAME --allow-update` for a connector with update rights. With `--enroll` the command prints a private agent key once and preserves any existing grant. Keep terminal output private. If setup fails, retry from Settings. System packages already installed remain on disk.
 
 ## Portable quick start
 
@@ -95,7 +115,7 @@ On Linux or macOS use `./serverus dev ./example-php --runtime nginx-php`. Use th
 
 **Windows x64** downloads missing components on first start. The catalog pins [PHP for Windows](https://www.php.net/downloads.php?os=windows), [Nginx for Windows](https://nginx.org/en/download.html) and the [Apache Lounge Windows build](https://www.apachelounge.com/download/). Serverus uses the system `curl.exe` and `tar.exe`, checks the SHA-256 digest before extraction and caches each version under `packages` in the Serverus data directory. No system service is installed. A working Visual C++ runtime is required. If a pinned archive is unavailable, you can specify your own installed executable.
 
-**Linux and macOS** use installed tools. Install PHP CLI, Nginx or Apache with the required modules for your chosen preset. On all platforms, override detection with absolute executable paths in `SERVERUS_PHP`, `SERVERUS_NGINX` and `SERVERUS_APACHE` before launch.
+**Linux and macOS** use installed tools. Use the wizard or install PHP CLI, Nginx or Apache with the required modules for your chosen preset. On all platforms, override detection with absolute executable paths in `SERVERUS_PHP`, `SERVERUS_NGINX` and `SERVERUS_APACHE` before launch.
 
 **Development use only.** Use trusted projects with a dedicated public directory. PHP runs under your OS account with `-n` and no project PHP configuration. It is not sandboxed. Keep secrets out of the web root. Anyone on this computer can request a local site. The owner API creates workspaces under `workspaces/<name>/public`. It accepts a name and preset only. Client access, MCP and static uploads cannot start a dev server or write to those folders.
 
@@ -238,9 +258,11 @@ Open **Module store** in an owner session. Select individual modules or review t
 | --- | --- | --- | --- | --- |
 | Local | On | Off | Off | Off |
 | Server | Off | On | On | Off |
+| Hosting | On | On | On | Off |
 | Provider | Off | On | On | On |
+| Node | Off | Off | Off | Off |
 
-All three enable Docker management, MCP, monitoring and scheduled backups. A new profile starts with both development servers and client access enabled, with Linux deployment and Proxmox disabled. Switching off development servers stops managed processes. Switching off client access revokes temporary links and suspends named accounts. Switching off a management module leaves deployed services and VMs running.
+All five presets enable monitoring and scheduled backups. The Node preset disables Docker management and MCP by default. The other four enable them. A new profile starts with both development servers and client access enabled, with Linux deployment and Proxmox disabled. Switching off development servers stops managed processes. Switching off client access revokes temporary links and suspends named accounts. Switching off a management module leaves deployed services and VMs running.
 
 Open **Monitoring** to see CPU usage, RAM, network rates, disk space and uptime for the computer running this panel. CPU and network rates need two samples. Updates arrive every two seconds, with a disk refresh approximately every 15 seconds. The chart shows recent activity while the page is open.
 

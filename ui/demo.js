@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.9.0',
+    version: '0.10.0',
     scope: null,
     containers: [
       {
@@ -42,7 +42,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.9.0'
+  db.version = '0.10.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -377,16 +377,57 @@ function simulate(path, body) {
     const now = Math.floor(Date.now() / 2000) * 2
     return { ...point(now), history: Array.from({ length: 31 }, (_, i) => point(now - (30 - i) * 2)) }
   }
+  db.profile ??= { pending: false, role: null, project: null, revision: 0 }
+  const roleFlags = (name) => ({
+    environments: ['local', 'hosting'].includes(name),
+    docker: name !== 'node',
+    sharing: !['local', 'node'].includes(name),
+    mcp: name !== 'node',
+    monitor: true,
+    snapshots: true,
+    deploy: !['local', 'node'].includes(name),
+    proxmox: name === 'provider',
+  })
+  if (area === 'first-run') {
+    if (scope) throw Error(L.ownerOnly)
+    const transport = { command: 'serverus' }
+    const components = ['php', 'nginx', 'apache', 'docker'].map((tool) => ({
+      tool,
+      ready: tool === 'docker' || db.packages?.includes(tool),
+      download: true,
+    }))
+    if (!body)
+      return {
+        profile: db.profile,
+        transport,
+        components,
+        roles: ['local', 'server', 'hosting', 'provider', 'node'].map((id) => ({
+          id,
+          available: true,
+          modules: roleFlags(id),
+        })),
+      }
+    if (body.revision !== db.profile.revision) throw Error(L.firstChanged)
+    if (body.action === 'skip') return { profile: db.profile }
+    db.profile = { pending: false, role: body.role, project: body.project, revision: db.profile.revision + 1 }
+    db.modules = { ...roleFlags(body.role), mcp: !!body.project }
+    db.packages = [...new Set([...(db.packages || []), ...body.install])]
+    if (!db.modules.environments) db.dev.forEach((s) => (s.running = false))
+    save()
+    const args = ['mcp', '--project', body.project]
+    if (body.allowUpdate) args.push('--allow-update')
+    return {
+      profile: db.profile,
+      mcp: body.project ? { mcpServers: { serverus: { ...transport, args } } } : null,
+    }
+  }
   if (area === 'editions') {
-    db.modules = {
-      environments: name === 'local',
-      docker: true,
-      sharing: name !== 'local',
-      mcp: true,
-      monitor: true,
-      snapshots: true,
-      deploy: name !== 'local',
-      proxmox: name === 'provider',
+    db.modules = roleFlags(name)
+    db.profile = {
+      pending: false,
+      role: name,
+      project: name === 'node' ? null : db.profile.project || 'studio',
+      revision: db.profile.revision + 1,
     }
     if (!db.modules.environments) db.dev.forEach((s) => (s.running = false))
     save()
@@ -658,7 +699,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.9.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.10.0', os: 'Linux' }
   }
 
   if (area === 'environments') {
@@ -686,6 +727,7 @@ function simulate(path, body) {
     return { ok: true }
   }
   if (area === 'modules') {
+    db.profile.revision++
     db.modules[name] = body.enabled
     if (name === 'environments' && !body.enabled) db.dev.forEach((s) => (s.running = false))
     save()
@@ -697,6 +739,7 @@ function simulate(path, body) {
       db.buyer = db.buyerAllowed !== false
       db.scope = scope
       db.modules = null
+      db.profile = null
       db.projects = db.projects.filter((p) => p.name === scope)
       db.events = db.events.filter((p) => p.name === scope)
     }
