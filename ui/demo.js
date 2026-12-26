@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.8.0',
+    version: '0.9.0',
     scope: null,
     containers: [
       {
@@ -42,7 +42,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.8.0'
+  db.version = '0.9.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -658,7 +658,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.8.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.9.0', os: 'Linux' }
   }
 
   if (area === 'environments') {

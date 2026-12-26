@@ -1,8 +1,46 @@
-# Serverus Local 0.8.0
+# Serverus Local 0.9.0
 
 Run PHP, Nginx or Apache locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
-## Quick start
+## Graphical installer
+
+Choose a build for your computer. Each wizard includes the panel and opens locally in a browser window. You can install for the current account, add a shortcut and open the panel without using a terminal.
+
+| System | Installer | Open |
+| --- | --- | --- |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+
+Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
+
+## Install from a terminal
+
+**Windows x64, PowerShell**
+
+```powershell
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/install.ps1 | iex
+```
+
+**Linux or macOS**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/install.sh | sh
+```
+
+Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
+
+The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
+
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.9.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+
+### Installation options
+
+- From an extracted archive, use `serverus install --gui` to open the wizard or `serverus install --dry-run` to print the destination. Use `--prefix DIRECTORY` for a separate installation without shortcuts. Use `--start` to launch the desktop panel after installation.
+- Quit Serverus before reinstalling. The installer stores a `.serverus-install.sha256` receipt beside the binary. It refuses to overwrite an unrelated file. Project data, accounts and settings remain in the current profile.
+- To remove an installation, first stop the panel and any user service. Remove only its binary, receipt and any shortcut you installed. The shortcuts are the Start menu entry on Windows, `~/Applications/Serverus.app` on macOS and the `applications/serverus.desktop` entry plus `icons/hicolor/scalable/apps/serverus.svg` under the Linux user data directory. Keep the profile to retain sites and configuration.
+
+## Portable quick start
 
 Extract the [archive for your platform](releases/). Open **serverus.exe** on Windows or run `./serverus` on Linux or macOS. If the browser stays closed, use the private sign-in link printed in the terminal.
 

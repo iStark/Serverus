@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="setupTitle">Install Serverus</title>
+    <link rel="icon" href="assets/logo.svg" />
+    <link rel="stylesheet" href="assets/base.css" />
+    <link rel="stylesheet" href="setup.css" />
+    <script defer src="i18n.js"></script>
+    <script defer src="setup.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="assets/logo.svg" alt="" width="31" height="31" />
+        Serverus <span id="version"></span>
+        <div id="locale"></div>
+      </header>
+      <section>
+        <div class="hero">
+          <div>
+            <strong id="system">Serverus Local</strong>
+            <h1 data-i18n="setupTitle">Install Serverus</h1>
+            <p id="intro" data-i18n="setupIntro"></p>
+          </div>
+          <div class="art"><img src="assets/logo.svg" width="112" height="112" alt="" /></div>
+        </div>
+        <div id="options" hidden>
+          <div class="path">
+            <svg class="icon"><use href="assets/icons.svg#folder-open" /></svg>
+            <div>
+              <p data-i18n="setupLocation"></p>
+              <b id="path"></b>
+            </div>
+          </div>
+          <label id="shortcut-row"
+            ><input id="shortcut" type="checkbox" checked /><span data-i18n="setupShortcut"></span
+          ></label>
+          <div class="tip">
+            <svg class="icon"><use href="assets/icons.svg#shield-check" /></svg>
+            <p data-i18n="setupSafe"></p>
+          </div>
+        </div>
+        <div id="result" hidden>
+          <p data-i18n="setupLaunch"></p>
+          <code></code>
+        </div>
+        <p role="alert" hidden></p>
+        <footer hidden>
+          <button class="btn" id="cancel" data-i18n="cancel"></button>
+          <button class="btn primary" id="submit">
+            <span data-i18n="setupInstall"></span>
+            <svg class="icon"><use href="assets/icons.svg#arrow-right" /></svg>
+          </button>
+        </footer>
+      </section>
+    </main>
+  </body>
+</html>
