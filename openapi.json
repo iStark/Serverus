@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default."
   },
   "servers": [
@@ -740,6 +740,825 @@
           }
         }
       }
+    },
+    "/files/{name}": {
+      "post": {
+        "operationId": "editFiles",
+        "summary": "List, read and change files in a static site",
+        "description": "Owners and scoped clients may access only their visible projects. Supply a relative path with forward slashes. Read and write accept UTF-8 text up to 512 KiB without NUL. For a new file, set create to true. Each mutation requires the current revision, keeps index.html and publishes a complete new version. Refresh the list after saving. Stale revisions and collisions return HTTP 400.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "list"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "read"
+                        ]
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "write"
+                        ]
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "content": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": "integer"
+                      },
+                      "create": {
+                        "type": "boolean",
+                        "default": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "path",
+                      "content",
+                      "revision"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "rename"
+                        ]
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "path",
+                      "to",
+                      "revision"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "delete"
+                        ]
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "path",
+                      "revision"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "revision": {
+                          "type": "integer"
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "bytes": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "bytes"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "revision",
+                        "files"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "revision": {
+                          "type": "integer"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "content": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "revision",
+                        "path",
+                        "content"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "$ref": "#/components/schemas/Success"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+            }
+          }
+        ]
+      }
+    },
+    "/certificates/{name}": {
+      "get": {
+        "operationId": "getCertificate",
+        "summary": "Download the public local TLS certificate",
+        "description": "Returns a self-signed PEM certificate for the current site listener. It changes when the listener is recreated. The private key remains in memory.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pem": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "pem"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+            }
+          }
+        ]
+      }
+    },
+    "/databases": {
+      "post": {
+        "operationId": "createDatabase",
+        "summary": "Create a local database container",
+        "description": "Owners only. Requires the Docker module and a running local engine. The password is returned once and is available to Docker administrators. Wait for initialization and check /containers for the latest port after restart. Deleting the container leaves its named data volume intact.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                  },
+                  "engine": {
+                    "type": "string",
+                    "enum": [
+                      "mysql",
+                      "mariadb",
+                      "postgres",
+                      "redis"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "engine"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "engine": {
+                      "type": "string",
+                      "enum": [
+                        "mysql",
+                        "mariadb",
+                        "postgres",
+                        "redis"
+                      ]
+                    },
+                    "username": {
+                      "type": "string"
+                    },
+                    "password": {
+                      "type": "string",
+                      "format": "password"
+                    },
+                    "address": {
+                      "type": "string"
+                    },
+                    "database": {
+                      "type": "string"
+                    },
+                    "volume": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "engine",
+                    "username",
+                    "password",
+                    "address",
+                    "database",
+                    "volume"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/nodes": {
+      "get": {
+        "operationId": "listNodes",
+        "summary": "List connected nodes and incoming grant status",
+        "description": "Owners only. Peers and incoming grants are kept in memory.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "peers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "port": {
+                            "type": "integer",
+                            "minimum": 1024,
+                            "maximum": 65535
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "port"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "active",
+                    "peers"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "manageNodes",
+        "summary": "Manage one-hour grants and linked static sites",
+        "description": "Owners only. Grant replaces the previous incoming token. Revoke cancels it. Connect via a trusted SSH forward on the given loopback port using the remote grant. Publish creates a new copy only when the target name is available. Disconnect removes the local peer entry. Inspect, connect, control and publish return the remote report.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "grant"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "revoke"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "connect"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "port": {
+                        "type": "integer",
+                        "minimum": 1024,
+                        "maximum": 65535
+                      },
+                      "token": {
+                        "type": "string",
+                        "format": "password"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name",
+                      "port",
+                      "token"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "disconnect"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "inspect"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "control"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "command": {
+                        "type": "string",
+                        "enum": [
+                          "start",
+                          "stop",
+                          "rollback"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name",
+                      "site",
+                      "command"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "publish"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "token": {
+                          "type": "string",
+                          "format": "password"
+                        }
+                      },
+                      "required": [
+                        "token"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "$ref": "#/components/schemas/Success"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NodeReport"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/bridge": {
+      "post": {
+        "operationId": "bridge",
+        "summary": "Receive a site operation from a linked panel",
+        "description": "Accepts only an active node grant through the loopback interface. The Host header must identify the target panel. Only new sites can be published, regardless of the replace flag.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "inspect"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "operation"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "control"
+                        ]
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "command": {
+                        "type": "string",
+                        "enum": [
+                          "start",
+                          "stop",
+                          "rollback"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "operation",
+                      "site",
+                      "command"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "publish"
+                        ]
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "upload": {
+                        "type": "object",
+                        "properties": {
+                          "files": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string",
+                              "format": "byte"
+                            },
+                            "example": {
+                              "index.html": "SGVsbG8="
+                            }
+                          },
+                          "replace": {
+                            "type": "boolean",
+                            "default": false
+                          }
+                        },
+                        "required": [
+                          "files"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "operation",
+                      "site",
+                      "upload"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid node token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "409": {
+            "description": "The site already exists"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "security": [
+          {
+            "nodeGrant": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -747,6 +1566,11 @@
       "session": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "nodeGrant": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Temporary node token issued by the receiving Serverus owner."
       }
     },
     "schemas": {
@@ -778,6 +1602,13 @@
           "url": {
             "type": "string",
             "format": "uri"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "httpsUrl": {
+            "type": "string",
+            "format": "uri"
           }
         },
         "required": [
@@ -788,7 +1619,9 @@
           "files",
           "created",
           "rollback",
-          "url"
+          "url",
+          "domain",
+          "httpsUrl"
         ]
       },
       "Event": {
@@ -856,6 +1689,67 @@
           "path",
           "url"
         ]
+      },
+      "Success": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "NodeReport": {
+        "type": "object",
+        "properties": {
+          "os": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "running": {
+                  "type": "boolean"
+                },
+                "rollback": {
+                  "type": "boolean"
+                },
+                "bytes": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "revision",
+                "running",
+                "rollback",
+                "bytes"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "os",
+          "version",
+          "sites"
+        ],
+        "additionalProperties": false
       }
     }
   }

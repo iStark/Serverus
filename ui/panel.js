@@ -23,6 +23,9 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   const pages = {
     home: ['layout-dashboard', L.overview],
     sites: ['globe', L.sites],
+    files: ['files', L.files],
+    databases: ['database', L.databases],
+    nodes: ['network', L.nodesNav],
     environments: ['terminal', L.environments],
     docker: ['container', 'Docker'],
     log: ['history', L.eventLog],
@@ -69,8 +72,12 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     `<div class="snippet"><pre id="${id}">${esc(text)}</pre>${small('copy', L.copy, 'copy', id)}</div>`
   const project = (n) => overview.projects.find((p) => p.name === n)
   const canSee = (key) =>
-    ['home', 'sites', 'log'].includes(key) ||
-    (!overview.scope && (key === 'settings' || key === 'api' || enabled(key)))
+    ['home', 'sites', 'files', 'log'].includes(key) ||
+    (!overview.scope &&
+      (key === 'settings' ||
+        key === 'api' ||
+        key === 'nodes' ||
+        enabled(key === 'databases' ? 'docker' : key)))
   document.documentElement.dataset.theme = localStorage.getItem('serverus-theme') || 'light'
 
   function notify(text) {
@@ -121,11 +128,32 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     if (!res.ok) throw Error(data.error || L.failed)
     return data
   }
+  const features = window.serverusFeatures({
+    L,
+    $,
+    btn,
+    small,
+    icon,
+    esc,
+    code,
+    show,
+    done,
+    request,
+    update: refresh,
+    render,
+    status,
+    size,
+    validName,
+    demo,
+    notify,
+    overview: () => overview,
+  })
   async function refresh() {
     overview = await request('overview')
     if (!Object.hasOwn(pages, current) || !canSee(current)) current = 'home'
     if (current === 'environments') environments = await request('environments')
-    if (current === 'docker') {
+    await features.load(current)
+    if (current === 'docker' || current === 'databases') {
       containers = null
       dockerError = ''
       render()
@@ -190,10 +218,14 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     <a class="inline" href="https://docs.docker.com/get-docker/" target="_blank" rel="noopener noreferrer">${L.getDocker} ${icon('external-link')}</a>
     <details><summary>${L.dockerResponse}</summary><pre>${esc(dockerError)}</pre></details></div>`
     if (!containers) return `<div class="box note">${L.dockerConnecting}</div>`
+    if (current === 'databases') return features.databases(containers)
+    const web = containers.filter(
+      (c) => !['postgres', 'mysql', 'mariadb', 'redis'].includes(c.image.split(':')[0]),
+    )
     return `<div class="box">${heading(L.containers)}
     ${
-      containers.length
-        ? containers
+      web.length
+        ? web
             .map(
               (
                 c,
@@ -305,11 +337,11 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     <label>${L.projectName}<input id="mcp-name" value="${esc(overview.projects[0]?.name || 'studio')}" required maxlength="48"></label>
     <label class="check"><input type="checkbox" id="allow">${L.allowUpdate}</label>
     ${code('config', '')}
-    <p>${L.toolHelp}</p></div>`
+    <p>${L.toolHelp}</p><p>${L.mcpExtra}</p></div>`
     return (
       (enabled('mcp') ? mcpBlock : '') +
       `<div class="box article"><h2>${L.cli}</h2><p>${L.cliHelp}</p>${code('cli', 'serverus up ./dist --name studio')}</div>
-    <div class="box article"><h2>REST API</h2><p>${L.apiCall}</p>${code('api', 'GET http://127.0.0.1:8787/api/v1/overview\nAuthorization: Bearer <session>')}
+    <div class="box article"><h2>REST API</h2><p>${L.apiCall}</p>${code('api', 'GET ' + (demo ? 'http://127.0.0.1:8787' : location.origin) + '/api/v1/overview\nAuthorization: Bearer <session>')}
     <p>${L.tokenInfo}</p></div>`
     )
   }
@@ -345,7 +377,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     document.title = title + ' — Serverus' + (demo ? ' · ' + L.demo : '')
     shell.innerHTML = `<aside>${logo}
     <div class="node">${icon('monitor')}<div><b>${client ? L.mini : 'Serverus Local'}</b><small>${client ? esc(overview.scope) : esc({ windows: 'Windows', linux: 'Linux', macos: 'macOS' }[overview.os] || overview.os)}</small></div><span></span></div>
-    <nav>${nav('home')}${nav('sites')}${canSee('environments') ? nav('environments') : ''}${canSee('docker') ? nav('docker') : ''}${nav('log')}
+    <nav>${nav('home')}${nav('sites')}${nav('files')}${canSee('environments') ? nav('environments') : ''}${canSee('docker') ? nav('databases') + nav('docker') : ''}${canSee('nodes') ? nav('nodes') : ''}${nav('log')}
       ${!client ? `<h4>${L.management}</h4>${nav('api')}${nav('settings')}` : ''}</nav>
     <div class="aside-foot">${demo && !client && document.documentElement.hasAttribute('data-provider') ? `<a href="../provider/">${icon('network')} ${L.providerDemo}</a>` : ''}${demo ? `<a href="../">${icon('arrow-left')} ${L.backToSite}</a>` : btn('logout', L.logout, 'log-out')}<small>Serverus v${esc(overview.version)}</small></div>
     </aside>
@@ -366,7 +398,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         <div class="title"><h1>${title}</h1>
           ${current === 'environments' ? btn('env-new', L.newEnv, 'plus', 'primary') : current === 'home' || current === 'sites' ? (client ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
         </div>
-        ${{ home, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: dockerPage, api: apiPage, settings }[current]()}
+        ${{ home, files: features.files, nodes: features.nodes, databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: dockerPage, api: apiPage, settings }[current]()}
       </main>
     </div><button class="shade" data-action="menu" aria-label="${L.closeMenu}"></button>`
     if (current === 'api' && enabled('mcp')) config()
@@ -398,7 +430,8 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
       `<div class="info">${status(p.running)}<p>${L.version} #${p.revision} · ${when(p.created)}</p>
     <p>${L.files} — ${p.files} · ${size(p.bytes)}</p>
     ${demo ? `<p>${L.noUrl}</p>` : p.running ? `<a class="inline" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.url)} ${icon('external-link')}</a>` : ''}</div>
-    <div class="buttons">${btn('update', L.updateSite, 'upload', 'primary', n)}${toggle}
+    ${p.httpsUrl && !demo ? `<div class="site-tls">${p.running ? `<a class="inline" href="${esc(p.httpsUrl)}" target="_blank" rel="noopener noreferrer">${esc(p.httpsUrl)} ${icon('lock-keyhole')}</a>` : ''}<p>${L.localTls}</p>${btn('fx-cert', L.certificate, 'download', '', n)}</div>` : ''}
+    <div class="buttons">${btn('update', L.updateSite, 'upload', 'primary', n)}${btn('file-open', L.files, 'files', '', n)}${toggle}
     ${p.rollback ? btn('rollback', L.rollback, 'rotate-ccw', '', n) : ''}</div>
     ${
       overview.scope
@@ -472,6 +505,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     submit.disabled = true
     submit.textContent = L.wait
     try {
+      if (form.id.startsWith('fx-')) return await features.submit(form)
       if (form.id === 'site-form') {
         const name = form.dataset.name || form.elements.site.value.trim()
         if (!validName(name)) throw Error(L.invalidName)
@@ -500,6 +534,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   })
   document.addEventListener('input', (e) => {
     const el = e.target
+    if (el.id === 'file-project') features.choose(el.value).catch(fail)
     if (el.name === 'runtime') envPlan()
     if (el.id === 'query') {
       const filtered = overview.projects.filter((p) => p.name.includes(el.value.trim().toLowerCase()))
@@ -522,6 +557,13 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     }
   })
   async function act(a, n) {
+    if (a.startsWith('fx-')) return features.act(a, n)
+    if (a === 'file-open') {
+      features.select(n)
+      modal.close()
+      return act('go', 'files')
+    }
+    if (['go', 'refresh', 'theme', 'client', 'owner', 'logout'].includes(a) && !features.discard()) return
     switch (a) {
       case 'menu':
         return shell.classList.toggle('expanded')
@@ -560,6 +602,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         location.reload()
         return
       case 'close':
+        if ($('#db-info') || $('#pair-code')) modal.replaceChildren()
         return modal.close()
       case 'create':
         return editor('')
@@ -637,6 +680,9 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   })
   modal.addEventListener('cancel', (e) => {
     if (busy) e.preventDefault()
+  })
+  modal.addEventListener('close', () => {
+    if (!modal.open) modal.replaceChildren()
   })
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') shell.classList.remove('expanded')

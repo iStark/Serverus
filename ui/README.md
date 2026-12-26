@@ -1,6 +1,6 @@
 # Serverus UI
 
-The browser client uses plain HTML, CSS and JavaScript. There is no build step. `index.html` loads `i18n.js` and `panel.js`. The client calls the REST API on the same origin. See `assets/base.css` for shared colors, typography, buttons and dialogs. Panel layout lives in `panel.css`.
+The browser client uses plain HTML, CSS and JavaScript. There is no build step. `index.html` loads `i18n.js`, `features.js` and `panel.js` in that order. The client calls the REST API on the same origin. See `assets/base.css` for shared colors, typography, buttons and dialogs. Panel layout lives in `panel.css`.
 
 ## Edit locally
 
@@ -14,6 +14,6 @@ Add a key to every file, then use `data-i18n` for static text or `L.key` in a te
 
 ## Demo
 
-For the simulated panel, set `data-mode="demo"` on the HTML element and load `demo.js` before `panel.js`. The demo keeps sample metadata in browser storage. Uploaded file contents are neither stored nor executed.
+For the simulated panel, set `data-mode="demo"` on the HTML element and load `demo.js` before `panel.js`. The demo keeps file editor changes in browser storage and records only metadata from folder uploads. It simulates databases, node links and grants. Use sample data and placeholder codes. The demo never executes submitted code.
 
 The client code is available under the MIT license. See `assets/` for the separate Onest and Lucide licenses.

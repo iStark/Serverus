@@ -1,0 +1,301 @@
+// Optional pages share the same authenticated transport and scope as the panel.
+window.serverusFeatures = ({
+  L,
+  $,
+  btn,
+  small,
+  icon,
+  esc,
+  code,
+  show,
+  done,
+  request,
+  update,
+  render,
+  status,
+  size,
+  validName,
+  demo,
+  notify,
+  overview,
+}) => {
+  let active = '',
+    entries = [],
+    file = '',
+    revision = 0,
+    content = '',
+    crlf = false,
+    readError = '',
+    peers = [],
+    linked = false,
+    selected = '',
+    report = null
+  const engines = { mysql: 'MySQL', mariadb: 'MariaDB', postgres: 'PostgreSQL', redis: 'Redis' }
+  const fileApi = (action, data = {}) => request('files/' + active, { action, ...data })
+  const nodeApi = (action, data = {}) => request('nodes', { action, ...data })
+  const controls = (label) =>
+    `<div class="buttons"><button class="btn primary">${label}</button>${btn('close', L.cancel)}</div>`
+  const dirty = () => !!$('#source-code') && $('#source-code').value !== content
+  const discard = () => !dirty() || window.confirm(L.discardChanges)
+  window.addEventListener('beforeunload', (e) => {
+    if (dirty()) {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+  })
+
+  async function loadFile(path) {
+    file = path
+    content = ''
+    readError = ''
+    try {
+      const data = await fileApi('read', { path })
+      if (data.revision !== revision) throw Error(L.staleRevision)
+      crlf = data.content.includes('\r\n')
+      content = data.content.replace(/\r\n?/g, '\n')
+    } catch (error) {
+      readError = error.message
+    }
+  }
+  async function load(current) {
+    const projects = overview().projects
+    if (current === 'files') {
+      if (!projects.some((p) => p.name === active)) {
+        active = projects[0]?.name || ''
+        file = ''
+      }
+      if (!active) return
+      const result = await fileApi('list')
+      revision = result.revision
+      entries = result.files
+      await loadFile(entries.some((f) => f.path === file) ? file : 'index.html')
+    } else if (current === 'nodes') {
+      const data = await request('nodes')
+      peers = data.peers
+      linked = data.active
+      if (!peers.some((p) => p.name === selected)) {
+        selected = ''
+        report = null
+      }
+    }
+  }
+  function files() {
+    if (!active)
+      return `<div class="box empty">${icon('files')}<h3>${L.firstSite}</h3>${btn('create', L.createSite, 'plus', 'primary')}</div>`
+    const site = overview().projects.find((p) => p.name === active)
+    return `<section class="box file-box">
+      <div class="file-bar"><label>${L.siteName}<select id="file-project">${overview()
+        .projects.map((p) => `<option ${p.name === active ? 'selected' : ''}>${esc(p.name)}</option>`)
+        .join('')}</select></label>
+        <span>${L.version} #${revision}</span>
+        ${site.running && !demo ? `<a class="inline" href="${esc(site.url)}" target="_blank" rel="noopener noreferrer">${L.viewSite} ${icon('external-link')}</a>` : ''}
+        ${btn('fx-new', L.newFile, 'plus', 'primary')}
+      </div>
+      <div class="file-work">
+      <div class="file-paths">${entries.map((entry) => `<button type="button" class="${entry.path === file ? 'chosen' : ''}" data-action="fx-read" data-name="${esc(entry.path)}">${icon('file-code')}<span>${esc(entry.path)}</span><small>${size(entry.bytes)}</small></button>`).join('')}</div>
+      <div class="file-editor">
+      <div class="file-head"><b>${esc(file)}</b><div class="tools">${file === 'index.html' ? '' : small('fx-rename', L.rename, 'corner-down-left') + small('fx-confirm', L.delete, 'trash-2')}</div></div>
+      ${readError ? `<p class="note">${esc(readError)}</p>` : `<textarea id="source-code" wrap="off" spellcheck="false" aria-label="${esc(file)}">\n${esc(content)}</textarea>`}
+      <div class="file-footer"><small>${L.fileHelp}</small>${readError ? '' : btn('fx-save', L.save, 'upload', 'primary')}</div>
+      </div></div></section>`
+  }
+  function databases(containers) {
+    const rows = containers.filter((c) => Object.hasOwn(engines, c.image.split(':')[0]))
+    return `<section class="db-grid">${Object.entries(engines)
+      .map(
+        ([k, title]) =>
+          `<button class="db-card" data-action="fx-database" data-name="${k}">${icon('database')}<b>${title}</b>${icon('plus')}</button>`,
+      )
+      .join('')}</section>
+      <section class="box"><div class="box-title"><h2>${L.databases}</h2></div>
+      ${
+        rows.length
+          ? rows
+              .map(
+                (
+                  c,
+                ) => `<div class="docker-row"><div><b>${esc(c.name)}</b><small>${esc(c.image)} · ${esc(c.ports || L.noPorts)}</small></div>
+      ${status(c.running)}<div class="tools">${c.running ? small('docker-stop', L.stop, 'square', c.id) : small('docker-start', L.start, 'play', c.id) + small('fx-drop', L.delete, 'trash-2', c.id)}</div></div>`,
+              )
+              .join('')
+          : `<p class="note">${L.dbHelp}</p>`
+      }
+      </section><p class="muted">${L.dbVolume}</p>`
+  }
+  function nodes() {
+    const projects = overview().projects
+    return `<section class="box article"><div class="box-title"><h2>${L.nodeLinks}</h2>${btn('fx-connect', L.connectNode, 'plus', 'primary')}</div>
+      <p>${demo ? L.demoNote : L.tunnelHelp}</p>
+      ${peers.map((p) => `<div class="peer-row"><div><b>${esc(p.name)}</b><small>127.0.0.1:${esc(p.port)}</small></div><div class="tools">${btn('fx-inspect', L.inspectNode, 'refresh-cw', '', p.name)}${small('fx-disconnect', L.disconnect, 'x', p.name)}</div></div>`).join('')}
+      </section>
+      ${
+        report
+          ? `<section class="box article"><div class="box-title"><h2>${esc(selected)}</h2><small>${esc(report.os)} · v${esc(report.version)}</small></div>
+      ${report.sites.map((s) => `<div class="peer-row"><div><b>${esc(s.name)}</b><small>${L.version} #${s.revision} · ${size(s.bytes)}</small></div>${status(s.running)}<div class="tools">${s.rollback ? small('fx-rollback', L.rollback, 'rotate-ccw', s.name) : ''}${s.running ? btn('fx-stop', L.stop, 'square', '', s.name) : btn('fx-start', L.start, 'play', '', s.name)}</div></div>`).join('')}
+      ${projects.length ? `<form id="fx-publish"><label>${L.sendSite}<select name="site">${projects.map((p) => `<option>${esc(p.name)}</option>`).join('')}</select></label><p>${L.sendHelp}</p><button class="btn primary">${L.sendSite}</button></form>` : ''}</section>`
+          : ''
+      }
+      <section class="box article"><h2>${L.nodeAccess}</h2><p>${L.grantHelp}</p>
+      <div class="buttons">${btn('fx-grant', L.issueCode, 'key-round')}${linked ? btn('fx-revoke', L.revoke, 'lock-keyhole', 'danger') : ''}</div></section>`
+  }
+
+  async function submit(form) {
+    const data = new FormData(form)
+    const name = String(data.get('name') || '').trim()
+    switch (form.id) {
+      case 'fx-file': {
+        const path = data.get('path').trim()
+        if (form.dataset.rename) await fileApi('rename', { path: file, to: path, revision })
+        else await fileApi('write', { path, content: '', revision, create: true })
+        file = path
+        return done()
+      }
+      case 'fx-database': {
+        if (!validName(name)) throw Error(L.invalidName)
+        const db = await request('databases', { name, engine: form.dataset.engine })
+        await done()
+        const info = [db.name, db.address, db.username, db.password, db.database, db.volume]
+        show(
+          engines[db.engine],
+          `<p>${L.dbSecret}</p>${code('db-info', info.map((v, i) => [L.containerName, L.address, L.username, L.password, L.dbName, L.volume][i] + ' = ' + v).join('\n'))}<p>${L.dbVolume}</p>${btn('close', L.close)}`,
+        )
+        return
+      }
+      case 'fx-connect': {
+        if (!validName(name)) throw Error(L.invalidName)
+        report = await nodeApi('connect', {
+          name,
+          port: Number(data.get('port')),
+          token: data.get('token').trim(),
+        })
+        selected = name
+        return done()
+      }
+      case 'fx-publish':
+        if (!window.confirm(L.sendHelp + ' ' + data.get('site') + ' → ' + selected + '?')) return
+        report = await nodeApi('publish', { name: selected, site: data.get('site') })
+        render()
+        return
+    }
+  }
+
+  async function act(a, n) {
+    if (['fx-new', 'fx-read', 'fx-rename', 'fx-confirm'].includes(a) && !discard()) return
+    switch (a) {
+      case 'fx-read':
+        await loadFile(n)
+        return render()
+      case 'fx-save': {
+        const editor = $('#source-code')
+        if (!editor) return
+        editor.readOnly = true
+        try {
+          await fileApi('write', {
+            path: file,
+            content: crlf ? editor.value.replaceAll('\n', '\r\n') : editor.value,
+            revision,
+          })
+          await done(L.updated)
+        } finally {
+          editor.readOnly = false
+        }
+        return
+      }
+      case 'fx-new':
+      case 'fx-rename': {
+        const rename = a === 'fx-rename'
+        return show(
+          rename ? L.rename : L.newFile,
+          `<form id="fx-file" data-rename="${rename ? '1' : ''}"><label>${L.filePath}<input required maxlength="512" name="path" value="${rename ? esc(file) : ''}" placeholder="css/main.css"></label>${controls(rename ? L.rename : L.create)}</form>`,
+        )
+      }
+      case 'fx-confirm':
+        return show(
+          L.delete,
+          `<p>${esc(file)}</p><div class="buttons">${btn('fx-delete', L.delete, 'trash-2', 'danger')}${btn('close', L.cancel)}</div>`,
+        )
+      case 'fx-delete':
+        await fileApi('delete', { path: file, revision })
+        return done()
+      case 'fx-cert': {
+        const result = await request('certificates/' + n)
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(new Blob([result.pem], { type: 'application/x-pem-file' }))
+        link.download = n + '.localhost.pem'
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+        return
+      }
+      case 'fx-drop':
+        return show(
+          L.deleteContainerQuestion,
+          `<p>${L.dbVolume}</p><div class="buttons">${btn('docker-delete', L.delete, 'trash-2', 'danger', n)}${btn('close', L.cancel)}</div>`,
+        )
+      case 'fx-database':
+        return show(
+          engines[n],
+          `<form id="fx-database" data-engine="${esc(n)}"><label>${L.containerName}<input required maxlength="48" autocomplete="off" name="name" placeholder="app-db"></label><p>${demo ? L.dockerSim : L.dbHelp}</p><p>${L.dbVolume}</p>${controls(L.create)}</form>`,
+        )
+      case 'fx-connect':
+        return show(
+          L.connectNode,
+          `<form id="fx-connect">
+        <label>${L.projectName}<input required name="name" maxlength="48" placeholder="node-01"></label>
+        <label>${L.localPort}<input type="number" min="1024" max="65535" name="port" required value="18787"></label>
+        <label>${L.pairCode}<input type="password" autocomplete="off" required name="token"></label>
+        <p>${demo ? L.demoNote : L.tunnelHelp}</p>${controls(L.connectNode)}</form>`,
+        )
+      case 'fx-grant': {
+        const result = await nodeApi('grant')
+        linked = true
+        render()
+        return show(
+          L.pairCode,
+          `<p>${L.grantHelp}</p>${code('pair-code', result.token)}${btn('close', L.close)}`,
+        )
+      }
+      case 'fx-revoke':
+        await nodeApi('revoke')
+        return done()
+      case 'fx-inspect': {
+        report = null
+        selected = n
+        render()
+        report = await nodeApi('inspect', { name: n })
+        return render()
+      }
+      case 'fx-disconnect':
+        await nodeApi('disconnect', { name: n })
+        return done()
+      case 'fx-start':
+      case 'fx-stop':
+      case 'fx-rollback':
+        if (a === 'fx-rollback' && !window.confirm(L.rollback + ' · ' + selected + ' / ' + n + '?')) return
+        report = await nodeApi('control', { name: selected, site: n, command: a.slice(3) })
+        return render()
+    }
+  }
+  async function choose(site) {
+    if (!discard()) {
+      $('#file-project').value = active
+      return
+    }
+    active = site
+    file = ''
+    await update()
+  }
+  return {
+    files,
+    nodes,
+    databases,
+    act,
+    load,
+    choose,
+    discard,
+    submit,
+    select: (name) => {
+      active = name
+      file = ''
+    },
+  }
+}

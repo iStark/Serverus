@@ -1065,3 +1065,269 @@ label small {
   align-items: center;
   margin: 15px auto 0;
 }
+
+.file-box {
+  padding: 0 !important;
+  overflow: hidden;
+}
+.file-bar,
+.file-head,
+.file-footer,
+.peer-row,
+.db-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.file-bar {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.file-bar label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  font-size: 14px;
+}
+.file-bar select {
+  margin: 0;
+  width: 180px;
+  padding: 10px 12px;
+}
+.file-bar > span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.file-bar .btn {
+  margin-left: auto;
+}
+.file-work {
+  display: grid;
+  grid-template-columns: minmax(200px, 27%) minmax(0, 1fr);
+}
+.file-paths {
+  border-right: 1px solid var(--line);
+  padding: 16px 12px;
+  max-height: 610px;
+  overflow: auto;
+}
+.file-paths button {
+  padding: 14px 10px;
+  width: 100%;
+  display: flex;
+  gap: 9px;
+  justify-content: flex-start;
+  align-items: center;
+  text-align: left;
+  background: transparent;
+  color: var(--text);
+  border-radius: 11px;
+  font-size: 14px;
+}
+.file-paths button .icon {
+  flex: none;
+}
+.file-paths button small {
+  margin: 0 0 0 auto;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.file-paths button span,
+.file-head b,
+.peer-row b {
+  overflow-wrap: anywhere;
+}
+.file-paths button:hover {
+  background: var(--soft);
+}
+.file-paths button.chosen {
+  color: var(--accent);
+  background: var(--mint);
+}
+.file-head,
+.file-footer {
+  padding: 14px 20px;
+  justify-content: space-between;
+}
+.file-head {
+  min-height: 60px;
+}
+.file-footer small {
+  margin: 0;
+  max-width: 70%;
+}
+.file-editor {
+  min-width: 0;
+}
+#source-code {
+  width: 100%;
+  min-height: 390px;
+  height: 46vh;
+  resize: vertical;
+  border-radius: 0;
+  padding: 24px;
+  tab-size: 2;
+  margin: 0;
+  display: block;
+  font:
+    14px/1.7 Consolas,
+    Monaco,
+    monospace;
+  background: #12242b;
+  color: #d0f9e1;
+  white-space: pre;
+  overflow: auto;
+  outline-offset: -2px;
+  border: 0;
+}
+.db-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.db-card {
+  padding: 24px 19px;
+  background: #d9f6e5;
+  color: #14282d;
+  font-size: 17px;
+  border-radius: 20px;
+  transition: transform 0.2s;
+}
+.db-card:hover {
+  transform: translateY(-3px);
+}
+.db-card:nth-child(2) {
+  background: #e1efff;
+}
+.db-card:nth-child(3) {
+  background: #eee7ff;
+}
+.db-card:nth-child(4) {
+  background: #ffeadf;
+}
+.db-card > .icon:last-child {
+  margin-left: auto;
+}
+.peer-row {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.peer-row small {
+  display: block;
+}
+.peer-row .tools {
+  margin-left: auto;
+}
+.peer-row .btn {
+  font-size: 14px;
+  padding: 10px 14px;
+}
+.site-tls {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.site-tls a {
+  word-break: break-all;
+}
+.site-tls p {
+  font-size: 13px;
+}
+#fx-publish {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+@media (max-height: 870px) {
+  aside {
+    padding-top: 18px;
+  }
+  aside > .brand {
+    margin-bottom: 20px;
+  }
+  aside .node {
+    margin-bottom: 15px;
+  }
+  aside nav button,
+  aside .aside-foot a {
+    padding: 10px 12px;
+  }
+  aside nav h4 {
+    margin: 16px 12px 10px;
+  }
+  .aside-foot {
+    padding-top: 16px;
+  }
+}
+@media (max-width: 1190px) {
+  .db-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .file-footer small {
+    max-width: 58%;
+  }
+}
+@media (max-width: 740px) {
+  .file-work {
+    grid-template-columns: 1fr;
+  }
+  .file-paths {
+    display: flex;
+    gap: 4px;
+    padding: 10px;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .file-paths button {
+    width: auto;
+    flex: none;
+    white-space: nowrap;
+  }
+  .file-paths button small {
+    display: none;
+  }
+  .file-head,
+  .file-bar,
+  .file-footer {
+    padding: 14px;
+    gap: 8px;
+  }
+  .file-bar label {
+    width: 100%;
+    justify-content: space-between;
+  }
+  #source-code {
+    min-height: 260px;
+    padding: 14px;
+    font-size: 13px;
+  }
+  .db-grid {
+    gap: 10px;
+  }
+  .db-card {
+    font-size: 15px;
+    padding: 16px 12px;
+    gap: 8px;
+  }
+  .peer-row .tools {
+    margin-left: 0;
+  }
+  .peer-row {
+    gap: 12px;
+  }
+  .peer-row .tools {
+    width: 100%;
+  }
+  .peer-row .tools .btn {
+    flex: none;
+  }
+}
+@media (max-width: 400px) {
+  .db-card > .icon:first-child {
+    display: none;
+  }
+}
