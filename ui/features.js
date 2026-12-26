@@ -15,6 +15,7 @@ window.serverusFeatures = ({
   status,
   size,
   validName,
+  canEdit,
   demo,
   notify,
   overview,
@@ -28,6 +29,7 @@ window.serverusFeatures = ({
     readError = '',
     peers = [],
     linked = false,
+    agent = false,
     selected = '',
     report = null
   const engines = { mysql: 'MySQL', mariadb: 'MariaDB', postgres: 'PostgreSQL', redis: 'Redis' }
@@ -73,6 +75,7 @@ window.serverusFeatures = ({
       const data = await request('nodes')
       peers = data.peers
       linked = data.active
+      agent = data.agent
       if (!peers.some((p) => p.name === selected)) {
         selected = ''
         report = null
@@ -89,14 +92,14 @@ window.serverusFeatures = ({
         .join('')}</select></label>
         <span>${L.version} #${revision}</span>
         ${site.running && !demo ? `<a class="inline" href="${esc(site.url)}" target="_blank" rel="noopener noreferrer">${L.viewSite} ${icon('external-link')}</a>` : ''}
-        ${btn('fx-new', L.newFile, 'plus', 'primary')}
+        ${canEdit() ? btn('fx-new', L.newFile, 'plus', 'primary') : ''}
       </div>
       <div class="file-work">
       <div class="file-paths">${entries.map((entry) => `<button type="button" class="${entry.path === file ? 'chosen' : ''}" data-action="fx-read" data-name="${esc(entry.path)}">${icon('file-code')}<span>${esc(entry.path)}</span><small>${size(entry.bytes)}</small></button>`).join('')}</div>
       <div class="file-editor">
-      <div class="file-head"><b>${esc(file)}</b><div class="tools">${file === 'index.html' ? '' : small('fx-rename', L.rename, 'corner-down-left') + small('fx-confirm', L.delete, 'trash-2')}</div></div>
-      ${readError ? `<p class="note">${esc(readError)}</p>` : `<textarea id="source-code" wrap="off" spellcheck="false" aria-label="${esc(file)}">\n${esc(content)}</textarea>`}
-      <div class="file-footer"><small>${L.fileHelp}</small>${readError ? '' : btn('fx-save', L.save, 'upload', 'primary')}</div>
+      <div class="file-head"><b>${esc(file)}</b><div class="tools">${!canEdit() || file === 'index.html' ? '' : small('fx-rename', L.rename, 'corner-down-left') + small('fx-confirm', L.delete, 'trash-2')}</div></div>
+      ${readError ? `<p class="note">${esc(readError)}</p>` : `<textarea id="source-code" ${canEdit() ? '' : 'readonly'} wrap="off" spellcheck="false" aria-label="${esc(file)}">\n${esc(content)}</textarea>`}
+      <div class="file-footer"><small>${canEdit() ? L.fileHelp : L.viewer}</small>${!canEdit() || readError ? '' : btn('fx-save', L.save, 'upload', 'primary')}</div>
       </div></div></section>`
   }
   function databases(containers) {
@@ -126,7 +129,7 @@ window.serverusFeatures = ({
     const projects = overview().projects
     return `<section class="box article"><div class="box-title"><h2>${L.nodeLinks}</h2>${btn('fx-connect', L.connectNode, 'plus', 'primary')}</div>
       <p>${demo ? L.demoNote : L.tunnelHelp}</p>
-      ${peers.map((p) => `<div class="peer-row"><div><b>${esc(p.name)}</b><small>127.0.0.1:${esc(p.port)}</small></div><div class="tools">${btn('fx-inspect', L.inspectNode, 'refresh-cw', '', p.name)}${small('fx-disconnect', L.disconnect, 'x', p.name)}</div></div>`).join('')}
+      ${peers.map((p) => `<div class="peer-row"><div><b>${esc(p.name)}</b><small>127.0.0.1:${esc(p.port)}${p.persistent ? ' · ' + L.agentLink : ''}</small></div><div class="tools">${btn('fx-inspect', L.inspectNode, 'refresh-cw', '', p.name)}${small('fx-disconnect', L.disconnect, 'x', p.name)}</div></div>`).join('')}
       </section>
       ${
         report
@@ -136,7 +139,9 @@ window.serverusFeatures = ({
           : ''
       }
       <section class="box article"><h2>${L.nodeAccess}</h2><p>${L.grantHelp}</p>
-      <div class="buttons">${btn('fx-grant', L.issueCode, 'key-round')}${linked ? btn('fx-revoke', L.revoke, 'lock-keyhole', 'danger') : ''}</div></section>`
+      <div class="buttons">${btn('fx-grant', L.issueCode, 'key-round')}${linked ? btn('fx-revoke', L.revoke, 'lock-keyhole', 'danger') : ''}</div></section>
+        <section class="box article"><h2>${L.agentLink}</h2><p>${L.agentHint}</p>
+        <div class="buttons">${btn('fx-enroll', L.issueCode, 'key-round')}${agent ? btn('fx-retire', L.revoke, 'lock-keyhole', 'danger') : ''}</div></section>`
   }
 
   async function submit(form) {
@@ -245,6 +250,19 @@ window.serverusFeatures = ({
         <label>${L.pairCode}<input type="password" autocomplete="off" required name="token"></label>
         <p>${demo ? L.demoNote : L.tunnelHelp}</p>${controls(L.connectNode)}</form>`,
         )
+      case 'fx-enroll': {
+        if (!window.confirm(L.agentHint)) return
+        const result = await nodeApi('enroll')
+        agent = true
+        render()
+        return show(
+          L.agentLink,
+          `<p>${L.agentHint}</p>${code('pair-code', result.token)}${btn('close', L.close)}`,
+        )
+      }
+      case 'fx-retire':
+        await nodeApi('retire')
+        return done()
       case 'fx-grant': {
         const result = await nodeApi('grant')
         linked = true

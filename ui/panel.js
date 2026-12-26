@@ -25,6 +25,10 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     sites: ['globe', L.sites],
     files: ['files', L.files],
     databases: ['database', L.databases],
+    accounts: ['users', L.accounts],
+    billing: ['wallet', L.billingNav],
+    hosting: ['globe', L.domains],
+    backups: ['hard-drive', L.backups],
     nodes: ['network', L.nodesNav],
     environments: ['terminal', L.environments],
     docker: ['container', 'Docker'],
@@ -76,7 +80,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     (!overview.scope &&
       (key === 'settings' ||
         key === 'api' ||
-        key === 'nodes' ||
+        ['nodes', 'accounts', 'billing', 'hosting', 'backups'].includes(key) ||
         enabled(key === 'databases' ? 'docker' : key)))
   document.documentElement.dataset.theme = localStorage.getItem('serverus-theme') || 'light'
 
@@ -128,6 +132,25 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     if (!res.ok) throw Error(data.error || L.failed)
     return data
   }
+  const hosted = window.serverusHosting({
+    L,
+    locale,
+    btn,
+    small,
+    icon,
+    esc,
+    show,
+    done,
+    request,
+    overview: () => overview,
+    size,
+    demo,
+    code,
+    validName,
+    notify,
+  })
+  const canEdit = () => overview.identity?.role !== 'viewer'
+  const canControl = () => !overview.identity || overview.identity.role === 'operator'
   const features = window.serverusFeatures({
     L,
     $,
@@ -140,6 +163,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     done,
     request,
     update: refresh,
+    canEdit,
     render,
     status,
     size,
@@ -153,6 +177,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     if (!Object.hasOwn(pages, current) || !canSee(current)) current = 'home'
     if (current === 'environments') environments = await request('environments')
     await features.load(current)
+    await hosted.load(current)
     if (current === 'docker' || current === 'databases') {
       containers = null
       dockerError = ''
@@ -373,12 +398,13 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   function render() {
     sessionStorage.setItem('serverus-page', current)
     const client = !!overview.scope
+    const member = overview.identity
     const title = client && current === 'home' ? L.myHosting : pages[current][1]
     document.title = title + ' — Serverus' + (demo ? ' · ' + L.demo : '')
     shell.innerHTML = `<aside>${logo}
-    <div class="node">${icon('monitor')}<div><b>${client ? L.mini : 'Serverus Local'}</b><small>${client ? esc(overview.scope) : esc({ windows: 'Windows', linux: 'Linux', macos: 'macOS' }[overview.os] || overview.os)}</small></div><span></span></div>
+    <div class="node">${icon('monitor')}<div><b>${client ? L.mini : 'Serverus Local'}</b><small>${client ? esc(member ? member.org + ' / ' + member.username : overview.scope) : esc({ windows: 'Windows', linux: 'Linux', macos: 'macOS' }[overview.os] || overview.os)}</small></div><span></span></div>
     <nav>${nav('home')}${nav('sites')}${nav('files')}${canSee('environments') ? nav('environments') : ''}${canSee('docker') ? nav('databases') + nav('docker') : ''}${canSee('nodes') ? nav('nodes') : ''}${nav('log')}
-      ${!client ? `<h4>${L.management}</h4>${nav('api')}${nav('settings')}` : ''}</nav>
+      ${!client ? `<h4>${L.management}</h4>${nav('accounts')}${nav('billing')}${nav('hosting')}${nav('backups')}${nav('api')}${nav('settings')}` : ''}</nav>
     <div class="aside-foot">${demo && !client && document.documentElement.hasAttribute('data-provider') ? `<a href="../provider/">${icon('network')} ${L.providerDemo}</a>` : ''}${demo ? `<a href="../">${icon('arrow-left')} ${L.backToSite}</a>` : btn('logout', L.logout, 'log-out')}<small>Serverus v${esc(overview.version)}</small></div>
     </aside>
     <div class="workspace">
@@ -395,10 +421,10 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
           ${client ? btn('owner', L.ownerView) : enabled('sharing') && overview.projects.length ? btn('client', L.clientView, null, '', overview.projects[0].name) : ''}</div>`
             : ''
         }
-        <div class="title"><h1>${title}</h1>
-          ${current === 'environments' ? btn('env-new', L.newEnv, 'plus', 'primary') : current === 'home' || current === 'sites' ? (client ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
+        ${member ? `<div class="demo-note">${esc(member.org)} / ${esc(member.username)} · ${L[member.role]} · ${esc(member.site)}</div>` : ''}<div class="title"><h1>${title}</h1>
+          ${current === 'environments' ? btn('env-new', L.newEnv, 'plus', 'primary') : current === 'home' || current === 'sites' ? (client ? (canEdit() ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : '') : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
         </div>
-        ${{ home, files: features.files, nodes: features.nodes, databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: dockerPage, api: apiPage, settings }[current]()}
+        ${{ accounts: hosted.accounts, billing: hosted.billing, hosting: hosted.hosting, backups: hosted.backups, home, files: features.files, nodes: features.nodes, databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: dockerPage, api: apiPage, settings }[current]()}
       </main>
     </div><button class="shade" data-action="menu" aria-label="${L.closeMenu}"></button>`
     if (current === 'api' && enabled('mcp')) config()
@@ -431,8 +457,8 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     <p>${L.files} — ${p.files} · ${size(p.bytes)}</p>
     ${demo ? `<p>${L.noUrl}</p>` : p.running ? `<a class="inline" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.url)} ${icon('external-link')}</a>` : ''}</div>
     ${p.httpsUrl && !demo ? `<div class="site-tls">${p.running ? `<a class="inline" href="${esc(p.httpsUrl)}" target="_blank" rel="noopener noreferrer">${esc(p.httpsUrl)} ${icon('lock-keyhole')}</a>` : ''}<p>${L.localTls}</p>${btn('fx-cert', L.certificate, 'download', '', n)}</div>` : ''}
-    <div class="buttons">${btn('update', L.updateSite, 'upload', 'primary', n)}${btn('file-open', L.files, 'files', '', n)}${toggle}
-    ${p.rollback ? btn('rollback', L.rollback, 'rotate-ccw', '', n) : ''}</div>
+    <div class="buttons">${canEdit() ? btn('update', L.updateSite, 'upload', 'primary', n) : ''}${btn('file-open', L.files, 'files', '', n)}${canControl() ? toggle : ''}
+    ${canControl() && p.rollback ? btn('rollback', L.rollback, 'rotate-ccw', '', n) : ''}</div>
     ${
       overview.scope
         ? ''
@@ -505,6 +531,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     submit.disabled = true
     submit.textContent = L.wait
     try {
+      if (form.id.startsWith('hc-')) return await hosted.submit(form)
       if (form.id.startsWith('fx-')) return await features.submit(form)
       if (form.id === 'site-form') {
         const name = form.dataset.name || form.elements.site.value.trim()
@@ -557,6 +584,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     }
   })
   async function act(a, n) {
+    if (a.startsWith('hc-')) return hosted.act(a, n)
     if (a.startsWith('fx-')) return features.act(a, n)
     if (a === 'file-open') {
       features.select(n)
@@ -602,7 +630,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         location.reload()
         return
       case 'close':
-        if ($('#db-info') || $('#pair-code')) modal.replaceChildren()
+        if ($('#db-info') || $('#pair-code') || $('#member-url')) modal.replaceChildren()
         return modal.close()
       case 'create':
         return editor('')

@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.3.0',
+    version: '0.4.0',
     scope: null,
     containers: [
       {
@@ -42,11 +42,90 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.3.0'
+  db.version = '0.4.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
   const L = window.demoStrings
+  if (area === 'accounts' || area === 'hosting') {
+    if (scope) throw Error(L.ownerOnly)
+    const period = new Date().toISOString().slice(0, 7)
+    const a = (db.accounts ??= {
+      plans: [
+        { name: 'start', slots: 3, mib: 32, cents: 900 },
+        { name: 'business', slots: 12, mib: 160, cents: 2900 },
+      ],
+      orgs: [
+        { name: 'north-studio', plan: 'business', active: 1, started: period },
+        { name: 'green-labs', plan: 'start', active: 1, started: period },
+      ],
+      sites: [
+        { site: 'studio', org: 'north-studio' },
+        { site: 'green-shop', org: 'green-labs' },
+      ],
+      members: [
+        { username: 'anna', site: 'studio', role: 'editor' },
+        { username: 'alex', site: 'green-shop', role: 'operator' },
+      ],
+      invoices: [
+        { id: 1, period, org: 'north-studio', plan: 'business', cents: 2900, paid: 1 },
+        { id: 2, period, org: 'green-labs', plan: 'start', cents: 900, paid: null },
+      ],
+    })
+    db.domains ??= [{ site: 'studio', domain: 'studio.example.org', port: 2222, address: '192.0.2.1' }]
+    a.sites = a.sites.filter((s) => db.projects.some((p) => p.name === s.site))
+    const { action: op, ...item } = body || {}
+    const reject = () => {
+      throw Error(L.accountError)
+    }
+    const org = a.orgs.find((o) => o.name === item.org)
+    let result = { ok: true }
+    if (area === 'hosting') {
+      if (op === 'add') {
+        const { domain, site, port, address } = item.entry
+        if (db.domains.some((d) => d.domain === domain || d.port === port || d.site === site))
+          throw Error(L.badDomain)
+        db.domains.push({ domain, site, port, address })
+      } else if (op === 'remove') db.domains = db.domains.filter((d) => d.site !== item.site)
+      else if (op === 'check')
+        return { matches: true, records: [db.domains.find((d) => d.site === item.site).address] }
+    } else if (op === 'plan') {
+      if (a.plans.some((p) => p.name === item.name)) reject()
+      a.plans.push(item)
+    } else if (op === 'subscribe') {
+      if (org) reject()
+      const { cents } = a.plans.find((p) => p.name === item.plan)
+      a.orgs.push({ name: item.org, plan: item.plan, started: period, active: 1 })
+      if (cents) a.invoices.unshift({ ...item, period, id: a.invoices.length + 1, paid: null, cents })
+    } else if (op === 'attach') {
+      const p = a.plans.find((p) => p.name === org.plan)
+      if (
+        org.count >= p.slots ||
+        org.bytes + db.projects.find((p) => p.name === item.site).bytes > p.mib * 1048576
+      )
+        throw Error(L.overQuota)
+      a.sites.push(item)
+    } else if (op === 'invite') {
+      if (a.members.some((m) => m.username === item.username)) reject()
+      a.members.push(item)
+      result = { url: 'demo / ' + item.username }
+    } else if (op === 'remove') a.members = a.members.filter((m) => m.username !== item.username)
+    else if (op === 'detach') a.sites = a.sites.filter((s) => s.site !== item.site)
+    else if (op === 'cancel') {
+      org.active = 0
+      a.sites = a.sites.filter((s) => s.org !== item.org)
+    } else if (op === 'paid') a.invoices.find((i) => i.id === item.id).paid = 1
+    const assigned = (site) => a.sites.some((s) => s.site === site)
+    db.domains = db.domains.filter((d) => assigned(d.site))
+    a.members = a.members.filter((m) => assigned(m.site))
+    for (const o of a.orgs) {
+      const assigned = a.sites.filter((s) => s.org === o.name)
+      o.count = assigned.length
+      o.bytes = assigned.reduce((t, s) => t + db.projects.find((p) => p.name === s.site).bytes, 0)
+    }
+    save()
+    return op ? result : area === 'accounts' ? a : { domains: db.domains }
+  }
   if (area === 'files') {
     if (scope && scope !== name) throw Error(L.projectDenied)
     const site = db.projects.find((p) => p.name === name)
@@ -118,7 +197,12 @@ function simulate(path, body) {
         sites: [{ name: 'studio', running: true, bytes: 2400000, revision: 8, rollback: true }],
       },
     ]
-    if (!body) return { peers: db.peers, active: db.active }
+    if (!body) return { peers: db.peers, active: db.active, agent: db.agent }
+    if (body.action === 'enroll' || body.action === 'retire') {
+      db.agent = body.action === 'enroll'
+      save()
+      return { token: 'demo-agent' }
+    }
     if (body.action === 'grant' || body.action === 'revoke') {
       db.active = body.action === 'grant'
       save()
@@ -145,7 +229,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.3.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.4.0', os: 'Linux' }
   }
 
   if (area === 'environments') {

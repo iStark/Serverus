@@ -1,0 +1,16 @@
+# Optional systemd user unit. Copy serverus to ~/.local/bin first.
+[Unit]
+Description=Serverus node agent
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/serverus agent
+Environment=SERVERUS_HOME=%h/.local/share/Serverus
+Environment=SERVERUS_PORT=8787
+UMask=0077
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

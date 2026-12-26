@@ -1,4 +1,4 @@
-# Serverus Local 0.3.0
+# Serverus Local 0.4.0
 
 Run PHP, Nginx or Apache locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -80,7 +80,57 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18787:127.0.0.1:8787 user@server
 
 Choose **Server nodes → Connect node** on the controlling panel. Enter a name, local port `18787` and the code. Use **View sites** to check the destination. **Copy site to node** sends the current static files once. An existing site with the same name blocks the copy. The new site remains local to the destination computer.
 
-Disconnecting removes the connection on this computer. Revoke the code on the target to end access immediately. Issuing another code invalidates the first one. Restarting a panel clears its connections and its incoming grant. For two instances on the same machine, start the second with a different `SERVERUS_HOME` and `SERVERUS_PORT`, then use that port directly. Match these variables in the corresponding CLI and MCP clients.
+Disconnecting removes the connection on this computer. Revoke the code on the target to end access immediately. Issuing another code invalidates the first one. Restarting a panel clears its temporary connections and one-hour grant. For two instances on the same machine, start the second with a different `SERVERUS_HOME` and `SERVERUS_PORT`, then use that port directly. Match these variables in the corresponding CLI and MCP clients.
+
+## Set up customers and subscriptions
+
+1. Open **Billing → New plan**. Set a unique name, a site count, the total storage allowance in MiB and a monthly price in USD. Use zero for a free plan. Create another plan if you need different terms.
+2. Open **Customers → Add organization** and choose a plan. The subscription starts immediately. The ledger records a full first calendar month, then one entry per UTC calendar month. Serverus checks hourly and catches up on startup. It skips free plans and keeps paid invoices after cancellation.
+3. Publish a static site and choose **Assign site**. Each site belongs to at most one organization. The quota counts current static files across all assigned sites. An individual version still has the 16 MiB and 1,000 file limits. Deployment, edits, restore and rollback must fit the plan.
+4. Choose **Add user**. Select a site and a role. Copy the private sign-in link immediately. It authorizes one named user on this computer and survives restarts. Anyone with the link can act as that user. Open it in a separate browser profile to try the client view.
+
+| Role | Site permissions |
+| --- | --- |
+| Viewer | See status, events and static files |
+| File editor | Viewer permissions plus deploy, create, edit, rename and delete files |
+| Site operator | Editor permissions plus start, stop and rollback |
+
+Only the owner manages accounts, grants, plans, payments, backups and infrastructure. Remove the user to revoke a permanent link. Assigning or detaching a site clears any temporary client link. Detaching a site, canceling its subscription or deleting the site removes the associated users and domain settings. Canceling keeps the local sites. A saved Compose deployment runs independently and requires separate deprovisioning.
+
+**Mark paid** records an external payment once. Serverus neither processes cards nor transfers funds. The ledger is an operational record. It does not calculate tax, issue fiscal documents or suspend service for unpaid balances.
+
+## Back up and recover a site
+
+Open **Backups → Download backup** and store the JSON file privately on a separate device. It contains the current static release, including binary assets. Use **Restore** to publish a new version under the same name or recover a deleted site. Changes made after opening the page block the restore until you refresh. Review the backup source before importing. The SHA-256 digest detects damage but cannot prove who made the file.
+
+These backups exclude account settings, earlier versions, PHP workspaces, database containers, SFTP volumes and credentials. Stop Serverus and back up the entire profile separately for disaster recovery. Protect the profile like a password store.
+
+## Export shared hosting for Linux
+
+This optional preview generates deployment files for a separate Linux host. It uses a Caddy gateway and a separate Nginx server, PHP-FPM process pool, SFTP service and data volume per site. The PHP container reads the public files through a read-only mount and uses an internal network. Static uploads remain in SQLite. They never run as PHP.
+
+1. Assign a site under **Customers**. Open **Domains & SFTP → Add domain** and enter a hostname you control, the server IPv4 address, an unused SFTP port above 1023 and the customer's OpenSSH Ed25519 **public** key. Keep private keys outside Serverus.
+2. Download **DNS** and apply the A records at your DNS provider. Use **Check DNS** to compare addresses returned by the local resolver. Check any AAAA records separately. DNS records alone do not identify the domain owner.
+3. Download **Docker Compose**. Copy `compose.yaml` to a dedicated directory on the intended Linux host. The file is JSON, a valid YAML subset. Use a current Docker Compose plugin supporting inline config content. Review the images, public ports, resource limits and firewall rules. Pin trusted image digests before production use.
+4. After confirming the deployment target, validate the configuration and bring it up. Caddy requests certificates from Let's Encrypt for the configured domains. The gateway needs public reachability on TCP ports 80 and 443. Limit the SFTP ports to authorized clients.
+
+```sh
+docker compose config -q
+docker compose up -d
+docker compose ps
+```
+
+5. Verify the SSH host key through a trusted channel, then connect as `client` with the customer's private key. Upload the site to `/public`. For an example domain and SFTP port, run `sftp -P 2222 client@shop.example.org`. Test the HTTPS address and back up the Docker volumes separately.
+
+Re-export and reconcile changes on the deployment host. Removing a local domain or canceling a subscription leaves existing external services running. A new domain registration gets fresh volume identifiers. Local plan quotas cover SQLite sites only. Apply independent filesystem quotas, monitoring, image updates and backup policies on the Linux host before serving customers. The preview has no automated DNS provider integration or external container reconciliation.
+
+## Run a persistent node
+
+Run `serverus agent` under the intended user account. This starts the same loopback service without opening a browser or printing the private owner link. Use `serverus login` from a second terminal under the same profile to retrieve it. On Linux the archive includes an optional systemd user unit. Install it under the intended user with the executable in `~/.local/bin` and the unit in `~/.config/systemd/user`. The unit uses `~/.local/share/Serverus` and port 8787. Run `systemctl --user daemon-reload` followed by `systemctl --user enable --now serverus-agent.service`. This starts the service with that user's systemd session.
+
+Use **Server nodes → Persistent agent** on the target to issue a long-lived key. Connect using the SSH forward described above. The same static-site permissions apply. Both panels remember this enrollment across restarts. The controlling profile stores the outbound key in SQLite. The target stores a digest. Protect the local forwarding port and verify its destination before reconnecting. SSH setup and reconnection are managed separately.
+
+Revoke persistent access on the target or issue a replacement key. Disconnect the stale entry on the controller. Temporary codes and persistent keys are independent. Never expose the owner panel on a public network.
 
 ## Languages
 
@@ -93,7 +143,7 @@ Set `SERVERUS_LANG` before starting the process to change the language of Server
 - Create a static site in the HTML editor or upload a ready-to-serve directory. Include `index.html` at the root. Each version can hold up to 1,000 files and 16 MiB before Base64 encoding. Folder uploads skip dotfiles, `node_modules` and `target`. The CLI rejects symbolic links.
 - Switch between two versions. Each deployment atomically replaces the whole site. Keep separate backups. The event log shows the last 50 site events.
 - Use light or dark mode. The local panel is accessible on the computer running Serverus. Other devices cannot connect over the network.
-- Enable or disable dev servers, Docker, client access and MCP in Settings. All four start enabled. Disabling dev servers stops managed processes. Turning off client access revokes all client links. Containers keep running if you disable Docker management or close Serverus.
+- Enable or disable dev servers, Docker, client access and MCP in Settings. All four start enabled. Disabling dev servers stops managed processes. Turning off client access revokes temporary links and suspends named users until access is enabled again. Containers keep running if you disable Docker management or close Serverus.
 - With a local Docker Engine running Linux containers, launch `nginx:stable-alpine` or `httpd:2.4-alpine`. Docker downloads missing images on demand. Each template serves the image's own default page on a local port with limits of 1 CPU, 256 MiB RAM and 128 processes. Your uploaded sites are stored separately. Serverus manages only its own labeled containers.
 - Use the [REST API](openapi.json) at `http://127.0.0.1:8787/api/v1`. Use `Authorization: Bearer <session>` for panel requests. The `/bridge` endpoint accepts only a node code. Use the optional `X-Serverus-Lang` header to select a language for application errors.
 
@@ -144,4 +194,4 @@ Unset the variable to use the embedded UI. The UI source code is available under
 
 Windows x64 and Linux x64 (Ubuntu under WSL2) have had local runtime checks. Linux ARM64 and the two macOS builds are cross-compiled previews awaiting hardware tests. The binaries are unsigned and have no Apple notarization. Compare archives against [SHA256SUMS.txt](releases/SHA256SUMS.txt).
 
-This version requires a separate Docker installation for container management. Automatic Docker installation, persistent node agents, commercial hosting, VPS, GPU, S3, DNS, billing, mounted drives and native mobile or desktop clients are planned work.
+This version requires a separate Docker installation for container management. Automatic Docker installation, VPS, GPU, S3, managed DNS, payment processing, mounted drives and native mobile or desktop clients are planned work. Validate the Linux hosting export in a staging environment before any public deployment.

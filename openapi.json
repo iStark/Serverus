@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.3.0",
-    "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default."
+    "version": "0.4.0",
+    "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session."
   },
   "servers": [
     {
@@ -67,6 +67,39 @@
                           "type": "boolean"
                         }
                       }
+                    },
+                    "identity": {
+                      "type": "object",
+                      "properties": {
+                        "username": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                        },
+                        "org": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                        },
+                        "site": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "viewer",
+                            "editor",
+                            "operator"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "username",
+                        "org",
+                        "site",
+                        "role"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
                     }
                   },
                   "required": [
@@ -103,7 +136,7 @@
       "put": {
         "operationId": "deploy",
         "summary": "Publish a complete site version atomically",
-        "description": "Include index.html at the root. Limits per version are 1,000 files and 16 MiB before encoding. The request body may contain up to 24 MiB. Each files value must be a Base64 string. Clients may update only their own site.",
+        "description": "Include index.html at the root. Limits per version are 1,000 files and 16 MiB before encoding. The request body may contain up to 24 MiB. Each files value must be a Base64 string. Editors, operators and temporary clients may update only their own site.",
         "parameters": [
           {
             "in": "path",
@@ -178,7 +211,7 @@
       "post": {
         "operationId": "projectAction",
         "summary": "Manage a site",
-        "description": "Owners may perform all actions. Clients may start, stop and roll back their site. The share action replaces the previous link and returns url. Other actions return ok.",
+        "description": "Owners may perform all actions. Temporary clients and operators may start, stop and roll back their site. Share replaces only the temporary link. Deleting a site clears allocations, users and domain settings. External services are independent.",
         "parameters": [
           {
             "in": "path",
@@ -1134,7 +1167,7 @@
       "get": {
         "operationId": "listNodes",
         "summary": "List connected nodes and incoming grant status",
-        "description": "Owners only. Peers and incoming grants are kept in memory.",
+        "description": "Owners only. Lists available connections without returning the credentials. Active indicates the temporary grant and agent indicates persistent enrollment.",
         "responses": {
           "200": {
             "description": "Success",
@@ -1159,19 +1192,27 @@
                             "type": "integer",
                             "minimum": 1024,
                             "maximum": 65535
+                          },
+                          "persistent": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "name",
-                          "port"
+                          "port",
+                          "persistent"
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "agent": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "active",
-                    "peers"
+                    "peers",
+                    "agent"
                   ],
                   "additionalProperties": false
                 }
@@ -1197,8 +1238,8 @@
       },
       "post": {
         "operationId": "manageNodes",
-        "summary": "Manage one-hour grants and linked static sites",
-        "description": "Owners only. Grant replaces the previous incoming token. Revoke cancels it. Connect via a trusted SSH forward on the given loopback port using the remote grant. Publish creates a new copy only when the target name is available. Disconnect removes the local peer entry. Inspect, connect, control and publish return the remote report.",
+        "summary": "Manage temporary and persistent grants and linked sites",
+        "description": "Owners only. Grant replaces the previous incoming token. Revoke cancels it. Connect via a trusted SSH forward on the given loopback port using the remote grant. Publish creates a new copy only when the target name is available. Disconnect removes the local peer entry. Inspect, connect, control and publish return the remote report. Enroll replaces the persistent grant and returns a token. Retire revokes it. A connection made with that token survives restart. Keep the controlling profile private and use trusted local SSH forwards.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1362,6 +1403,36 @@
                       "action",
                       "name",
                       "site"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "enroll"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "retire"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action"
                     ],
                     "additionalProperties": false
                   }
@@ -1559,6 +1630,633 @@
           }
         ]
       }
+    },
+    "/accounts": {
+      "get": {
+        "operationId": "accounts",
+        "summary": "List subscriptions, assignments, users and invoices",
+        "description": "Owners only. Prices are monthly USD cents. Periods are UTC calendar months. An unpaid invoice has a null paid timestamp.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "manageAccounts",
+        "summary": "Administer customers and record payments",
+        "description": "Owners only. Plans are fixed. Subscribe creates an organization with monthly charges starting now. Assign an existing site to invite a named user. Copy the returned private URL immediately. Detach and cancel clear related access and domain settings. Static sites and existing invoices remain. Paid records an external payment without moving money.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "plan"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "slots": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
+                      "mib": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 16000
+                      },
+                      "cents": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000000
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name",
+                      "slots",
+                      "mib",
+                      "cents"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "subscribe"
+                        ]
+                      },
+                      "org": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "plan": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "org",
+                      "plan"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "attach"
+                        ]
+                      },
+                      "org": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "org",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "detach"
+                        ]
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "invite"
+                        ]
+                      },
+                      "username": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "role": {
+                        "type": "string",
+                        "enum": [
+                          "viewer",
+                          "editor",
+                          "operator"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "username",
+                      "site",
+                      "role"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "remove"
+                        ]
+                      },
+                      "username": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "username"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "cancel"
+                        ]
+                      },
+                      "org": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "org"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "paid"
+                        ]
+                      },
+                      "id": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Success"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/backups/{name}": {
+      "get": {
+        "operationId": "downloadBackup",
+        "summary": "Download the current static release",
+        "description": "Owner only. Store both returned fields as JSON. The digest detects corruption and does not authenticate the sender.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshot": {
+                      "$ref": "#/components/schemas/SiteSnapshot"
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "snapshot",
+                    "sha256"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "restoreBackup",
+        "summary": "Restore a trusted static backup",
+        "description": "Owner only. Send the original snapshot and sha256 with expected set to the current revision, or zero to recover a missing site. The path name must match snapshot.site. Quotas and ordinary deployment limits apply.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "snapshot": {
+                    "$ref": "#/components/schemas/SiteSnapshot"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "expected": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "snapshot",
+                  "sha256",
+                  "expected"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+            }
+          }
+        ]
+      }
+    },
+    "/hosting": {
+      "get": {
+        "operationId": "hostingDomains",
+        "summary": "List shared hosting configuration",
+        "description": "Owner only. Each site has one domain and a unique public SFTP port.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "domains": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/HostDomain"
+                      }
+                    }
+                  },
+                  "required": [
+                    "domains"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "hostingAction",
+        "summary": "Configure, check or export a Linux hosting stack",
+        "description": "Owner only. Add needs an assigned site. Check resolves the configured hostname using the OS resolver. Export returns DNS records and a Docker Compose document for separate deployment. Remove forgets the configuration locally. These actions never change public DNS or start or stop external containers.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "add"
+                        ]
+                      },
+                      "entry": {
+                        "$ref": "#/components/schemas/HostDomain"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "entry"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "remove"
+                        ]
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "check"
+                        ]
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "export"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Success"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "records": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "matches": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "records",
+                        "matches"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "compose": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "dns": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "compose",
+                        "dns"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1570,7 +2268,7 @@
       "nodeGrant": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Temporary node token issued by the receiving Serverus owner."
+        "description": "One-hour node code or persistent enrollment token from the receiving panel."
       }
     },
     "schemas": {
@@ -1748,6 +2446,252 @@
           "os",
           "version",
           "sites"
+        ],
+        "additionalProperties": false
+      },
+      "Plan": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+          },
+          "slots": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "mib": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16000
+          },
+          "cents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000
+          }
+        },
+        "required": [
+          "name",
+          "slots",
+          "mib",
+          "cents"
+        ],
+        "additionalProperties": false
+      },
+      "AccountState": {
+        "type": "object",
+        "properties": {
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Plan"
+            }
+          },
+          "orgs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                },
+                "plan": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                },
+                "active": {
+                  "type": "integer"
+                },
+                "started": {
+                  "type": "string"
+                },
+                "bytes": {
+                  "type": "integer"
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "plan",
+                "active",
+                "started",
+                "bytes",
+                "count"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "username": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                },
+                "site": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "viewer",
+                    "editor",
+                    "operator"
+                  ]
+                }
+              },
+              "required": [
+                "username",
+                "site",
+                "role"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "site": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                },
+                "org": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                }
+              },
+              "required": [
+                "site",
+                "org"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "period": {
+                  "type": "string"
+                },
+                "org": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                },
+                "plan": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                },
+                "cents": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000000
+                },
+                "paid": {
+                  "type": "integer",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "id",
+                "period",
+                "org",
+                "plan",
+                "cents",
+                "paid"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "plans",
+          "orgs",
+          "members",
+          "sites",
+          "invoices"
+        ],
+        "additionalProperties": false
+      },
+      "SiteSnapshot": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "site": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "format": "byte"
+            },
+            "example": {
+              "index.html": "SGVsbG8="
+            }
+          }
+        },
+        "required": [
+          "version",
+          "site",
+          "revision",
+          "files"
+        ],
+        "additionalProperties": false
+      },
+      "HostDomain": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "format": "ipv4"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1024,
+            "maximum": 65535
+          },
+          "key": {
+            "type": "string",
+            "description": "OpenSSH Ed25519 public key without comments."
+          }
+        },
+        "required": [
+          "site",
+          "domain",
+          "address",
+          "port",
+          "key"
         ],
         "additionalProperties": false
       }
