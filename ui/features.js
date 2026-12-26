@@ -21,6 +21,7 @@ window.serverusFeatures = ({
   overview,
 }) => {
   let active = '',
+    managed = [],
     entries = [],
     file = '',
     revision = 0,
@@ -33,7 +34,9 @@ window.serverusFeatures = ({
     selected = '',
     report = null
   const engines = { mysql: 'MySQL', mariadb: 'MariaDB', postgres: 'PostgreSQL', redis: 'Redis' }
-  const fileApi = (action, data = {}) => request('files/' + active, { action, ...data })
+  const inDev = () => active.startsWith('dev:')
+  const fileApi = (action, data = {}) =>
+    request(inDev() ? 'workspace/' + active.slice(4) : 'files/' + active, { action, ...data })
   const nodeApi = (action, data = {}) => request('nodes', { action, ...data })
   const controls = (label) =>
     `<div class="buttons"><button class="btn primary">${label}</button>${btn('close', L.cancel)}</div>`
@@ -52,6 +55,7 @@ window.serverusFeatures = ({
     readError = ''
     try {
       const data = await fileApi('read', { path })
+      if (inDev()) revision = data.revision
       if (data.revision !== revision) throw Error(L.staleRevision)
       crlf = data.content.includes('\r\n')
       content = data.content.replace(/\r\n?/g, '\n')
@@ -62,15 +66,35 @@ window.serverusFeatures = ({
   async function load(current) {
     const projects = overview().projects
     if (current === 'files') {
-      if (!projects.some((p) => p.name === active)) {
-        active = projects[0]?.name || ''
+      managed =
+        !overview().scope && overview().modules?.environments
+          ? (await request('environments')).servers
+              .map((s) => ({ ...s, name: 'dev:' + s.name }))
+              .sort((a, b) => a.name.localeCompare(b.name))
+          : []
+      const choices = projects.concat(managed)
+      if (!choices.some((p) => p.name === active)) {
+        active = choices[0]?.name || ''
         file = ''
       }
       if (!active) return
       const result = await fileApi('list')
       revision = result.revision
       entries = result.files
-      await loadFile(entries.some((f) => f.path === file) ? file : 'index.html')
+      if (entries.length)
+        await loadFile(
+          entries.some((f) => f.path === file)
+            ? file
+            : inDev()
+              ? entries.find((f) => ['index.php', 'index.html', 'server.cjs'].includes(f.path))?.path ||
+                entries[0].path
+              : 'index.html',
+        )
+      else {
+        file = ''
+        content = ''
+        readError = L.fileMissing
+      }
     } else if (current === 'nodes') {
       const data = await request('nodes')
       peers = data.peers
@@ -104,7 +128,7 @@ window.serverusFeatures = ({
       [...node.folders]
         .map(([name, dir]) => {
           const path = base + name
-          return `<details open><summary><span>${esc(name)}</span>${canEdit() ? small('fx-dir', L.rename, 'corner-down-left', path) + small('fx-dropdir', L.delete, 'trash-2', path) : ''}</summary><div>${tree(dir, path + '/')}</div></details>`
+          return `<details open><summary><span>${esc(name)}</span>${canEdit() && !inDev() ? small('fx-dir', L.rename, 'corner-down-left', path) + small('fx-dropdir', L.delete, 'trash-2', path) : ''}</summary><div>${tree(dir, path + '/')}</div></details>`
         })
         .join('')
     return tree(root)
@@ -112,19 +136,22 @@ window.serverusFeatures = ({
   function files() {
     if (!active)
       return `<div class="box empty">${icon('files')}<h3>${L.firstSite}</h3>${btn('create', L.createSite, 'plus', 'primary')}</div>`
-    const site = overview().projects.find((p) => p.name === active)
+    const site = overview()
+      .projects.concat(managed)
+      .find((p) => p.name === active)
     return `<section class="box file-box">
       <div class="file-bar"><label>${L.siteName}<select id="file-project">${overview()
-        .projects.map((p) => `<option ${p.name === active ? 'selected' : ''}>${esc(p.name)}</option>`)
+        .projects.concat(managed)
+        .map((p) => `<option ${p.name === active ? 'selected' : ''}>${esc(p.name)}</option>`)
         .join('')}</select></label>
-        <span>${L.version} #${revision}</span>
+        <span>${inDev() ? L.environments : L.version + ' #' + revision}</span>
         ${site.running && site.url && !demo ? `<a class="inline" href="${esc(site.url)}" target="_blank" rel="noopener noreferrer">${L.viewSite} ${icon('external-link')}</a>` : ''}
-        ${canEdit() ? btn('fx-upload', L.uploadFiles, 'upload') + btn('fx-new', L.newFile, 'plus', 'primary') : ''}
+        ${canEdit() && !inDev() ? btn('fx-upload', L.uploadFiles, 'upload') + btn('fx-new', L.newFile, 'plus', 'primary') : ''}
       </div>
       <div class="file-work">
       <div class="file-paths">${fileTree()}</div>
       <div class="file-editor">
-      <div class="file-head"><b>${esc(file)}</b><div class="tools">${small('fx-download', L.downloadFile, 'download')}${canEdit() ? small('fx-copy', L.copy, 'copy') : ''}${!canEdit() || file === 'index.html' ? '' : small('fx-rename', L.rename, 'corner-down-left') + small('fx-confirm', L.delete, 'trash-2')}</div></div>
+      <div class="file-head"><b>${esc(file)}</b><div class="tools">${inDev() ? '' : small('fx-download', L.downloadFile, 'download')}${canEdit() && !inDev() ? small('fx-copy', L.copy, 'copy') : ''}${!canEdit() || inDev() || file === 'index.html' ? '' : small('fx-rename', L.rename, 'corner-down-left') + small('fx-confirm', L.delete, 'trash-2')}</div></div>
       ${readError ? `<p class="note">${esc(readError)}</p>` : `<textarea id="source-code" ${canEdit() ? '' : 'readonly'} wrap="off" spellcheck="false" aria-label="${esc(file)}">\n${esc(content)}</textarea>`}
       <div class="file-footer"><small>${canEdit() ? L.fileHelp : L.viewer}</small>${!canEdit() || readError ? '' : btn('fx-save', L.save, 'upload', 'primary')}</div>
       </div></div></section>`
@@ -145,7 +172,7 @@ window.serverusFeatures = ({
                 (
                   c,
                 ) => `<div class="docker-row"><div><b>${esc(c.name)}</b><small>${esc(c.image)} · ${esc(c.ports || L.noPorts)}</small></div>
-      ${status(c.running)}<div class="tools">${c.running ? small('docker-stop', L.stop, 'square', c.id) : small('docker-start', L.start, 'play', c.id) + small('fx-drop', L.delete, 'trash-2', c.id)}</div></div>`,
+      ${status(c.running)}<div class="tools">${c.running && /^(mysql|mariadb):/.test(c.image) ? btn('fx-pma', 'phpMyAdmin', null, '', c.id) : ''}${c.running ? small('docker-stop', L.stop, 'square', c.id) : small('docker-start', L.start, 'play', c.id) + small('fx-drop', L.delete, 'trash-2', c.id)}</div></div>`,
               )
               .join('')
           : `<p class="note">${L.dbHelp}</p>`
@@ -257,6 +284,28 @@ window.serverusFeatures = ({
     )
       return
     switch (a) {
+      case 'fx-pma':
+        return show(
+          'phpMyAdmin',
+          '<p>' + L.pmaHelp + '</p>' + btn('fx-pma-start', L.start, 'play', 'primary', n),
+        )
+      case 'fx-pma-start': {
+        show('phpMyAdmin', '<p>' + L.wait + '</p><progress class="dev-progress"></progress>')
+        const result = await request('databases/' + n + '/phpmyadmin', {})
+        return show(
+          'phpMyAdmin',
+          '<p>' +
+            L.pmaHelp +
+            '</p>' +
+            (demo
+              ? L.demo
+              : '<a class="btn primary" target="_blank" rel="noopener noreferrer" href="' +
+                esc(result.url) +
+                '">' +
+                L.openTool +
+                '</a>'),
+        )
+      }
       case 'fx-download': {
         const data = await fileApi('download', { path: file })
         return window.serverusTransfer.save(file, data.data)
@@ -284,9 +333,12 @@ window.serverusFeatures = ({
         await loadFile(n)
         return render()
       case 'fx-save': {
+        if (!canEdit()) return
         const editor = $('#source-code')
         if (!editor) return
         editor.readOnly = true
+        const surface = editor.closest('.file-editor')
+        surface.inert = true
         try {
           await fileApi('write', {
             path: file,
@@ -296,6 +348,7 @@ window.serverusFeatures = ({
           await done(L.updated)
         } finally {
           editor.readOnly = false
+          surface.inert = false
         }
         return
       }

@@ -1,11 +1,11 @@
-# Serverus 0.11.0. Run in PowerShell, optionally passing install arguments.
+# Serverus 0.12.0. Run in PowerShell, optionally passing install arguments.
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
     $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
     if ($env:OS -ne 'Windows_NT' -or $cpu -ne 'AMD64') { throw 'Windows x64 is required.' }
-    $base = 'https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases'
-    $sha = 'c6ec81d057db5c4f5bee7bf57684c4b1573eb9058dfa3b464ab5d8faf3e0a63a'
+    $base = 'https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases'
+    $sha = 'dabd12f5b21ea0b0ac434aa217dfd6bb29f31b7a7f0184c40893f23ef94cd0d0'
     $options = $args
     if (-not $options.Count -and [Environment]::UserInteractive) { $options = @('--shortcut') }
     $dir = [IO.Path]::Combine([IO.Path]::GetTempPath(), 'serverus-' + [guid]::NewGuid().ToString('N'))

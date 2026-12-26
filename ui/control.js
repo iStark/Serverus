@@ -1,0 +1,431 @@
+window.serverusControl = ({
+  L,
+  $,
+  esc,
+  btn,
+  icon,
+  code,
+  show,
+  done,
+  request,
+  when,
+  size,
+  demo,
+  pages,
+  canSee,
+  overview,
+  act,
+}) => {
+  let links = [],
+    seconds = 60,
+    extras = [],
+    system = null,
+    selected = '',
+    rules = null,
+    drafts = []
+  const art = (key) =>
+    `<svg class="section-art" aria-hidden="true"><use href="assets/sections.svg#${esc(key)}"></use></svg>`
+  const controls = (label) =>
+    `<div class="buttons"><button class="btn primary">${label}</button>${btn('close', L.cancel)}</div>`
+  const toggle = (name, label, checked) =>
+    `<label class="check"><input type="checkbox" name="${name}" ${checked ? 'checked' : ''}>${label}</label>`
+  const monitored = () => overview().modules?.monitor
+  const reports = {
+    network: L.ipAddresses,
+    sockets: L.connections,
+    firewall: 'nftables',
+    iptables: 'IPTables',
+    csf: 'CSF Firewall',
+    queue: 'Postfix · ' + L.mailQueue,
+    exim: 'Exim · ' + L.mailQueue,
+    mail: 'Postfix',
+    dns: 'BIND · DNS',
+    zones: 'BIND · ' + L.checkDns,
+    smart: 'S.M.A.R.T.',
+    cron: 'Cron',
+    jobs: 'systemd · ' + L.timers,
+    alerts: 'Journal · ' + L.eventLog,
+    apache: 'Apache · VirtualHost',
+    web: 'Nginx · nginx -t',
+    mysql: 'MySQL · Processlist',
+    clam: 'ClamAV',
+  }
+  async function load(page) {
+    if (overview().scope) {
+      extras = []
+      links = []
+      system = null
+      return
+    }
+    if (page === 'catalog' || page === 'sections') extras = (await request('extensions')).items
+    if (page === 'git') {
+      const data = await request('git')
+      links = data.links
+      seconds = data.interval
+    }
+    if (page === 'host' || page === 'sections') system = monitored() ? await request('host') : null
+    if (page === 'zones') drafts = (await request('zones')).zones
+    if (page === 'web') {
+      const all = overview().projects
+      if (!all.some((p) => p.name === selected)) selected = all[0]?.name || ''
+      rules = selected ? await request('web/' + selected) : null
+    }
+  }
+  function sections() {
+    const groups = [
+      [L.management, ['accounts', 'onboarding', 'billing', 'services', 'settings', 'catalog']],
+      [L.webGroup, ['sites', 'web', 'environments', 'files', 'git', 'apps']],
+      [L.dataGroup, ['databases', 'docker', 'cloud', 'gpu', 'backups', 'nodes', 'proxmox']],
+      [L.commsGroup, ['hosting', 'zones', 'mail', 'security', 'publisher', 'api', 'assistant']],
+      [L.hostTools, ['monitor', 'host', 'log']],
+    ]
+    const tile = (key, text, op = 'go', name = key) =>
+      `<button type="button" class="section-tile" data-action="${op}" data-name="${esc(name)}">${art(key)}<span>${esc(text)}</span></button>`
+    const extensions = extras.filter((p) => p.enabled && canSee(p.runtime ? 'environments' : p.destination))
+    const group = (name, links) =>
+      `<section class="box section-group"><h2>${esc(name)}</h2><div class="section-grid">${links}</div></section>`
+    return `<div class="section-find">${icon('search')}<input type="search" id="section-query" placeholder="${L.sectionSearch}" aria-label="${L.sectionSearch}"><kbd>Ctrl K</kbd></div>
+   <div id="section-directory">${groups
+     .map(([label, keys]) =>
+       group(
+         label,
+         keys
+           .filter(canSee)
+           .map((k) => tile(k, pages[k][1]))
+           .join('') +
+           (label === L.hostTools && monitored()
+             ? [
+                 ['process', L.processes, 'processes'],
+                 ['network', L.connections, 'network'],
+                 ['queue', L.mailQueue, 'mail'],
+                 ['cron', L.timers, 'timers'],
+                 ['firewall', L.firewall, 'firewall'],
+               ]
+                 .filter(
+                   ([, , id]) =>
+                     id === 'processes' || capabilities(id).some((key) => system?.reports.includes(key)),
+                 )
+                 .map(([key, text, id]) => tile(key, text, 'ctl-host', id))
+                 .join('')
+             : '') +
+           (label === L.webGroup
+             ? tile('check', L.integrity, 'go', 'web') + tile('tls', L.httpsRules, 'go', 'web')
+             : '') +
+           (label === L.management ? tile('update', L.updatesNav, 'go', 'publisher') : ''),
+       ),
+     )
+     .join('')}
+   ${extensions.length ? group(L.extensionsTitle, extensions.map((p) => tile(p.destination || 'environments', p.title, 'ctl-open', p.id)).join('')) : ''}
+   <p class="note" hidden id="section-none">${L.noMatches}</p></div>`
+  }
+  function search(text) {
+    const query = text.trim().toLocaleLowerCase()
+    let count = 0
+    for (const group of document.querySelectorAll('.section-group')) {
+      let visible = 0
+      for (const button of group.querySelectorAll('.section-tile')) {
+        button.hidden = !(
+          button.textContent +
+          ' ' +
+          group.querySelector('h2').textContent +
+          ' ' +
+          button.dataset.name
+        )
+          .toLocaleLowerCase()
+          .includes(query)
+        if (!button.hidden) visible++
+      }
+      group.hidden = visible === 0
+      count += visible
+    }
+    $('#section-none').hidden = !!count
+  }
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && $('#section-query') && !$('#modal').open) {
+      e.preventDefault()
+      $('#section-query').focus()
+    }
+    if (e.key === 'Enter' && e.target.id === 'section-query')
+      document.querySelector('.section-tile:not([hidden])')?.click()
+  })
+  function git() {
+    return `<article class="box article"><h2>${L.gitLink}</h2><p>${L.gitHelp} · ${seconds} s</p>${btn('ctl-link', L.gitLink, 'plus', 'primary')}</article>
+   ${links
+     .map(
+       (
+         r,
+       ) => `<article class="box article ctl-source"><h2>${esc(r.name)} <span class="pill ${r.automatic ? 'on' : ''}">${r.automatic ? L.gitAuto : L.gitManual}</span></h2>
+   <p>${esc(r.source)}</p><p><b>${esc(r.branch)}</b> · ${esc(r.directory)} · <code>${esc(r.head.slice(0, 12))}</code> · ${when(r.checked)}</p>
+   ${r.current !== r.revision || r.problem ? `<p class="ctl-warning">${esc(r.current !== r.revision ? L.gitConflict : r.problem)}</p>` : ''}
+   <div class="buttons">${btn('ctl-sync', L.gitSync, 'refresh-cw', 'primary', r.name)}${btn(r.automatic ? 'ctl-pause' : 'ctl-resume', r.automatic ? L.disableNow : L.enableNow, '', '', r.name)}
+   ${btn('file-open', L.files, 'files', '', r.name)}${btn('ctl-unlink', L.disconnect, '', '', r.name)}</div></article>`,
+     )
+     .join('')}`
+  }
+  function market() {
+    return `<h2 class="ctl-title">${L.extensionsTitle}</h2><p class="muted">${L.pkgHelp}</p><div class="ctl-market">${extras
+      .map((p) => {
+        const op = (a, text, cls = '') => btn('ctl-' + a, text, '', cls, p.id)
+        return `<article class="box"><div>${art(p.destination || 'environments')}<small>${p.priceCents ? 'USD ' + (p.priceCents / 100).toFixed(2) : L.freePackage} · v${p.version}</small></div>
+       <h3>${esc(p.title)}</h3><p>${esc(p.description)}</p>${!p.licensed ? `<small>${L.licenseError}</small>` : ''}<div class="buttons">
+       ${!p.installed ? (p.licensed ? op('install', L.installApp, 'primary') : '') : (p.enabled ? op('open', L.openTool, 'primary') + op('disable', L.disableNow) : p.licensed ? op('enable', L.enableNow) : '') + (p.latest > p.version && p.licensed ? op('update', L.updatesNav) : '') + op('remove', L.delete)}</div></article>`
+      })
+      .join('')}</div>`
+  }
+
+  function zones() {
+    return (
+      `<article class="box article"><h2>DNS · BIND</h2><p>${L.zoneHelp}</p><div class="buttons">${btn('ctl-zone', L.zoneNew, 'plus', 'primary')}${btn('go', 'Cloudflare', 'globe', '', 'hosting')}</div></article>` +
+      drafts
+        .map(
+          (z) =>
+            `<article class="box article"><h2>${esc(z.name)}</h2><p>SOA #${z.revision} · ${[...new Set(z.records.map((r) => esc(r.type)))].join(' · ')}</p><div class="buttons">${btn('ctl-zone', L.openTool, 'globe', 'primary', z.name)}${btn('ctl-bind', 'BIND', 'files', '', z.name)}${btn('ctl-dropzone', L.delete, 'trash-2', '', z.name)}</div></article>`,
+        )
+        .join('')
+    )
+  }
+  function record(r = { host: '@', type: 'A', value: '', ttl: 3600 }) {
+    return `<div class="zone-row">
+      <label>${L.zoneHost}<input required name="host" value="${esc(r.host)}" maxlength="253"></label>
+      <label>${L.zoneType}<select name="kind">${['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT'].map((t) => `<option ${r.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label>TTL<input required name="ttl" value="${r.ttl}" type="number" min="1" max="604800"></label>
+      <button type="button" class="btn" aria-label="${L.delete}" data-action="ctl-delrow">${icon('trash-2')}</button>
+      <label>${L.zoneValue}<input required name="value" value="${esc(r.value)}" maxlength="2048"></label></div>`
+  }
+  function web() {
+    if (!rules)
+      return `<article class="box article">${L.firstSite} ${btn('go', L.sites, 'globe', '', 'sites')}</article>`
+    const r = rules.rules
+    return `<div class="buttons app-tabs">${overview()
+      .projects.map((p) => btn('ctl-site', esc(p.name), null, p.name === selected ? 'primary' : '', p.name))
+      .join('')}</div>
+    <div class="ctl-split"><section class="box article"><h2>${esc(selected)}</h2>
+    <form id="ctl-web">${toggle('https', L.httpsRules, r.https)}${toggle('blocked', L.blockSite, r.blocked)}
+      <label>${L.errorPage}<input name="missing" value="${esc(r.missing)}" placeholder="404.html"></label>
+      <label>${L.redirects}<textarea name="redirects" rows="3" placeholder="old.html → new.html">${esc(
+        Object.entries(r.redirects)
+          .map(([a, b]) => a + ' → ' + b)
+          .join('\n'),
+      )}</textarea></label>
+      <label>${L.protectDir}<input name="directory" value="${esc(r.directory)}" placeholder="private"></label>
+      <div class="rt-cols"><label>${L.username}<input name="username" value="${esc(r.username)}" autocomplete="off"></label>
+      <label>${L.password}<input type="password" minlength="12" maxlength="256" autocomplete="new-password" name="password" placeholder="${rules.protected ? '••••••••••••' : ''}"></label></div>
+      <p>${L.webHelp}</p><button class="btn primary">${L.save}</button>
+    </form></section><div><section class="box article"><h2>${L.traffic}</h2><p>${L.requests} · ${rules.usage?.requests || 0}</p><p>${size(rules.usage?.bytes || 0)} · 404 × ${rules.usage?.errors || 0}</p></section>
+    <section class="box article"><h2>${L.integrity}</h2><p>SHA-256 · ${L.version} #${rules.siteRevision}</p>
+    ${rules.baseline ? (rules.changes.length ? code('ctl-diff', rules.changes.join('\n')) : `<p>${L.noChanges}</p>`) : ''}
+    <div class="buttons">${btn('ctl-baseline', L.baseline, 'shield-check')}${rules.scanner ? btn('ctl-scan', L.scanSite, 'shield-check') : ''}</div></section></div></div>`
+  }
+  const capabilities = (id) =>
+    ({
+      network: ['network', 'sockets', 'smart', 'mysql'],
+      mail: ['queue', 'exim', 'mail', 'clam'],
+      timers: ['cron', 'jobs', 'alerts'],
+      firewall: ['firewall', 'iptables', 'csf'],
+      web: ['web', 'apache', 'dns', 'zones'],
+    })[id]
+  function host() {
+    if (!system) return btn('go', L.enableNow + ' · ' + L.monitor, 'activity', '', 'catalog')
+    const s = system
+    const categories = [
+      ['network', L.connections, ['network', 'sockets', 'smart', 'mysql']],
+      ['mail', L.mailQueue, ['queue', 'exim', 'mail', 'clam']],
+      ['timers', L.timers, ['cron', 'jobs', 'alerts']],
+      ['firewall', L.firewall, ['firewall', 'iptables', 'csf']],
+      ['web', L.webGroup, ['web', 'apache', 'dns', 'zones']],
+    ]
+    return `<article class="box article"><h2>${esc(s.host)}</h2><p>${esc(s.os)} · ${esc(s.kernel)} · ${s.load.map((n) => n.toFixed(2)).join(' / ')}</p><p>${L.systemHelp}</p></article>
+      <div class="ctl-market">${categories
+        .filter(([id]) => capabilities(id).some((k) => s.reports.includes(k)))
+        .map(
+          ([id, text, keys]) =>
+            `<article class="box" id="diag-${id}"><h3>${text}</h3><div class="buttons">${
+              keys
+                .filter((k) => s.reports.includes(k))
+                .map((k) => btn('ctl-report', reports[k], 'terminal', '', k))
+                .join('') || L.unavailable
+            }</div></article>`,
+        )
+        .join('')}</div>
+      ${
+        s.units.length
+          ? `<section class="box article"><h2>systemd</h2>${s.units
+              .map(
+                (u) =>
+                  `<div class="ctl-unit"><b>${esc(u.name)}</b> · ${esc(u.active)} · ${esc(u.startup)}<div class="buttons">${btn('ctl-logs', L.eventLog, 'terminal', '', u.name)}${
+                    s.control
+                      ? [
+                          ['start', L.start],
+                          ['stop', L.stop],
+                          ['restart', L.rtRestart],
+                          ['enable', L.enableNow],
+                          ['disable', L.disableNow],
+                        ]
+                          .map(([action, text]) => btn('ctl-unit', text, '', '', action + ' ' + u.name))
+                          .join('')
+                      : ''
+                  }</div></div>`,
+              )
+              .join('')}</section>`
+          : ''
+      }
+      ${s.interfaces?.length ? `<section class="box article"><h2>${L.traffic}</h2>${s.interfaces.map((i) => `<div class="ctl-unit"><b>${esc(i.name)}</b> · ↓ ${size(i.received)} · ↑ ${size(i.transmitted)}${i.rx == null ? '' : `<p>↓ ${size(i.rx)}/s · ↑ ${size(i.tx)}/s</p>`}</div>`).join('')}</section>` : ''}
+      <section id="diag-processes" class="box article"><h2>${L.processes} · ${s.count}</h2><div class="ctl-process"><b>PID</b><b>${L.processes}</b><b>CPU</b><b>RAM</b>
+      ${s.processes.map((p) => `<span>${p.pid}</span><b>${esc(p.name)}</b><span>${p.cpu.toFixed(1)}%</span><span>${size(p.memory)}</span>`).join('')}</div></section>`
+  }
+  async function action(a, n) {
+    if (a === 'zone') {
+      const z = drafts.find((z) => z.name === n)
+      const records = z?.records || [{ host: '@', type: 'NS', value: '', ttl: 3600 }]
+      return show(
+        z?.name || L.zoneNew,
+        `<form id="ctl-zone" data-revision="${z?.revision || 0}"><label>${L.domain}<input required name="domain" maxlength="241" placeholder="example.org" value="${esc(z?.name || '')}" ${z ? 'readonly' : ''}></label><p>${L.zoneHelp}</p><div id="ctl-records">${records.map(record).join('')}</div>${btn('ctl-row', L.zoneAdd, 'plus')}${controls(L.save)}</form>`,
+      )
+    }
+    if (a === 'row') {
+      $('#ctl-records').insertAdjacentHTML('beforeend', record())
+      return $('#ctl-records').lastElementChild.querySelector('input').focus()
+    }
+    if (a === 'bind' || a === 'dropzone') {
+      const z = drafts.find((z) => z.name === n)
+      if (a === 'bind')
+        return show(
+          n,
+          code('ctl-export', z.bind) + btn('ctl-download', L.downloadFile, 'download', 'primary', n),
+        )
+      if (!confirm(L.delete + ' · ' + n + '?')) return
+      await request('zones', { action: 'delete', name: n, revision: z.revision })
+      return done()
+    }
+    if (a === 'download') {
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([drafts.find((z) => z.name === n).bind], { type: 'text/plain' }))
+      a.download = n + '.zone'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+      return
+    }
+    if (a === 'link')
+      return show(
+        L.gitLink,
+        `<form id="ctl-link"><label>${L.projectName}<input required name="project" maxlength="48"></label><label>${L.gitSource}<input required name="source" placeholder="https://github.com/org/site.git"></label><div class="rt-cols"><label>${L.gitBranch}<input name="branch" placeholder="main"></label><label>${L.siteFolder}<input name="directory" placeholder="dist / public / build / ."></label></div>${toggle('automatic', L.gitAuto, false)}<p>${L.gitHelp}</p>${controls(L.gitLink)}</form>`,
+      )
+    if (['sync', 'pause', 'resume', 'unlink'].includes(a)) {
+      const item = links.find((r) => r.name === n)
+      const conflict = a === 'sync' && item.current !== item.revision
+      if ((conflict || a === 'unlink') && !confirm(conflict ? L.gitConflict : L.disconnect + ' · ' + n + '?'))
+        return
+      await request('git', { action: a, name: n, revision: conflict ? item.current : undefined })
+      return done()
+    }
+    if (a === 'open') {
+      const p = extras.find((e) => e.id === n)
+      if (!p.enabled) return
+      const dest = p.destination || 'environments'
+      if (!canSee(dest)) throw Error(L.envDisabled)
+      await act('go', dest)
+      if (p.runtime) return act('rt-preset', n)
+      return
+    }
+    if (['install', 'enable', 'disable', 'remove', 'update'].includes(a)) {
+      const item = extras.find((p) => p.id === n)
+      if (a === 'remove' && !confirm(L.delete + ' · ' + item.title + '?')) return
+      await request('extensions', { action: a, id: n, version: item.latest })
+      return done()
+    }
+    if (a === 'site') {
+      selected = n
+      return done()
+    }
+    if (a === 'scan') {
+      show('ClamAV', '<p>' + L.wait + '</p><progress></progress>')
+      const r = await request('web/' + selected, { action: 'scan', revision: rules.siteRevision }, 'PUT')
+      return show(
+        'ClamAV · ' + selected + ' #' + r.revision,
+        `<p>${L.scanned} · ${r.scanned}</p><p>${L.detections} · ${r.matches.length}</p>` +
+          (r.matches.length
+            ? code('ctl-detections', r.matches.map((m) => m.path + ' · ' + m.result).join('\n'))
+            : ''),
+      )
+    }
+    if (a === 'baseline') {
+      if (rules.baseline && !confirm(L.baseline + ' · ' + selected + '?')) return
+      await request('web/' + selected, { action: 'baseline', revision: rules.siteRevision }, 'PUT')
+      return done()
+    }
+    if (a === 'host') {
+      await act('go', 'host')
+      return $('#diag-' + n)?.scrollIntoView?.({ block: 'center' })
+    }
+    if (['unit', 'report', 'logs'].includes(a)) {
+      if (a === 'unit' && !confirm('systemctl ' + n + '?')) return
+      const [op, name] = n.split(' ')
+      const data = await request(
+        'host',
+        a === 'unit' ? { action: op, name, confirm: n } : { action: a, name: n },
+      )
+      if (a === 'unit') await done()
+      return show(
+        esc(reports[n] || n),
+        code('ctl-report', data.text || (data.ok ? 'OK' : L.failed)) +
+          (data.truncated ? '<p>… 64 KiB</p>' : ''),
+      )
+    }
+  }
+  async function submit(form) {
+    const d = new FormData(form),
+      v = (k) => d.get(k)?.trim() || ''
+    if (form.id === 'ctl-zone') {
+      const records = [...form.querySelectorAll('.zone-row')].map((row) => {
+        const field = (name) => row.querySelector('[name="' + name + '"]').value.trim()
+        return {
+          host: field('host').toLowerCase(),
+          type: field('kind'),
+          value: field('value'),
+          ttl: Number(field('ttl')),
+        }
+      })
+      await request('zones', {
+        action: 'save',
+        revision: Number(form.dataset.revision),
+        name: v('domain').toLowerCase(),
+        records,
+      })
+    } else if (form.id === 'ctl-link') {
+      await request('git', {
+        action: 'link',
+        source: v('source'),
+        name: v('project'),
+        branch: v('branch'),
+        directory: v('directory'),
+        automatic: d.has('automatic'),
+      })
+    } else if (form.id === 'ctl-web') {
+      const redirects = Object.create(null)
+      for (const row of v('redirects').split('\n').filter(Boolean)) {
+        const pair = row.split(/→|->/).map((x) => x.trim())
+        if (pair.length !== 2 || !pair[0] || !pair[1]) throw Error(L.rtInvalid)
+        redirects[pair[0]] = pair[1]
+      }
+      await request(
+        'web/' + selected,
+        {
+          action: 'save',
+          revision: rules.revision,
+          password: d.get('password') || null,
+          rules: {
+            https: d.has('https'),
+            blocked: d.has('blocked'),
+            missing: v('missing'),
+            redirects,
+            directory: v('directory'),
+            username: v('username'),
+          },
+        },
+        'PUT',
+      )
+    }
+    return done()
+  }
+  return { load, sections, market, git, web, zones, host, action, submit, search }
+}

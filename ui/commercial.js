@@ -153,7 +153,26 @@ window.serverusCommercial = ({
           )
           .join('') || note(L.noItems),
         btn('biz-newmail', L.newMailbox, 'plus', 'primary'),
-      ) + note(L.mailHelp)
+      ) +
+      card(
+        L.mailForward,
+        Array.isArray(data.forwards)
+          ? data.forwards
+              .map((a, i) =>
+                row(
+                  'corner-down-left',
+                  a.address,
+                  a.targets.join(', '),
+                  btn('biz-togglealias', a.active ? L.disableNow : L.enableNow, null, '', String(i)),
+                ),
+              )
+              .join('') || note(L.noItems)
+          : note(L.unavailable),
+        mailboxes.length && Array.isArray(data.forwards)
+          ? btn('biz-forward', L.create, 'plus', 'primary')
+          : '',
+      ) +
+      note(L.mailHelp)
     )
   }
   function publisher() {
@@ -238,6 +257,23 @@ window.serverusCommercial = ({
       case 'publish':
         await send(op, { plan: name, enabled: !data.published.includes(name) })
         return done()
+      case 'forward':
+        return show(
+          L.mailForward,
+          `<form id="biz-forward"><label>${L.username}<input name="user" required maxlength="64" placeholder="sales"></label><label>${L.domain}<select name="domain">${options(data.domains)}</select></label><p>${L.mailRecipients}</p>${data.mailboxes
+            .map((m) => {
+              const target = esc(m.user + '@' + m.domain)
+              return `<label class="check"><input type="checkbox" name="targets" value="${target}">${target}</label>`
+            })
+            .join('')}${controls(L.create)}</form>`,
+        )
+      case 'togglealias': {
+        const a = data.forwards[Number(name)]
+        if (!window.confirm((a.active ? L.disableNow : L.enableNow) + ' · ' + a.address + '?')) return
+        const [user, domain] = a.address.split('@')
+        await send('toggle', { user, domain, id: a.id, enabled: !a.active })
+        return done()
+      }
       case 'newmail':
         return show(
           L.newMailbox,
@@ -267,6 +303,12 @@ window.serverusCommercial = ({
         await done().catch(() => {})
         show(L.issueInvite, `<p>${L.inviteSecret}</p>${code('invite-link', url)}${btn('close', L.close)}`)
         return
+      }
+      case 'biz-forward': {
+        const targets = new FormData(form).getAll('targets')
+        if (!targets.length || targets.length > 50) throw Error(L.mailRecipients)
+        await send('forward', { ...fields, targets })
+        return done()
       }
       case 'biz-newmail': {
         const { email, password } = await send('create', { ...fields, mib: Number(fields.mib) })

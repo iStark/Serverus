@@ -1,6 +1,8 @@
-# Serverus Local 0.11.0
+# Serverus Local 0.12.0
 
 Run PHP, Nginx, Apache or Node.js locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
+
+Open **All sections** in the owner panel to search for tools with Ctrl+K or Cmd+K. The [hosting checklist](BRAINY-COVERAGE.md) maps 73 reference tasks to the current controls and remaining gaps. See the [REST API](openapi.json) for the local owner endpoints.
 
 ## Graphical installer
 
@@ -8,9 +10,9 @@ Choose a build for your computer. Each wizard includes the panel and opens local
 
 | System | Installer | Open |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
-| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
-| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
 
 Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
 
@@ -19,20 +21,20 @@ Preview builds lack a publisher signature and Apple notarization. Your OS may bl
 **Windows x64, PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/install.ps1 | iex
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/install.ps1 | iex
 ```
 
 **Linux or macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/install.sh | sh
 ```
 
 Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
 
 The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
 
-For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.11.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.12.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
 
 ### Installation options
 
@@ -175,7 +177,33 @@ On Linux or macOS use `./serverus dev ./example-php --runtime nginx-php`. Use th
 
 Stopping a server keeps its files. Use Archive on a stopped project to move its whole folder under `archive`. Closing the panel stops the dev servers it manages. Enable autostart per workspace to start it with the panel. Back up `workspaces` and `archive` separately from the SQLite database.
 
+## Publish a committed static site from Git
+
+Install Git and start the panel. Open **Git repositories** or run these commands from a trusted repository in a second terminal. The first command publishes a new site. Use a unique name.
+
+```sh
+serverus git link studio . --auto
+serverus git list
+serverus git pause studio
+serverus git sync studio
+serverus git resume studio
+serverus git unlink studio
+```
+
+An explicit `--branch main --directory public` selects the branch and directory. Without these flags Serverus uses the current local branch or remote `main` and looks for a committed `index.html` in `dist`, `public`, `build` and the repository root in order. The API accepts absolute local repository paths and public HTTPS URLs on GitHub, GitLab, Bitbucket and Codeberg. Review public build output before enabling publication. Use small trusted repositories. A shallow fetch can require substantially more storage than the published files.
+
+Only committed, allowlisted browser assets are published, up to 1,000 files and 16 MiB. Hidden paths, arbitrary JSON, PHP source and dependency directories are excluded. Serverus runs no build scripts, does not discover unrelated repositories on disk and does not push edits back to Git. Build the site separately and commit the artifacts. The panel checks linked automatic sites every 60 seconds while running. Set `SERVERUS_GIT_INTERVAL` in seconds from 5 to 86,400 to change this. A manual edit or a rollback blocks automatic replacement. Review the current revision before authorizing a replacement with `serverus git sync studio --revision N`. Unlinking preserves the deployed files.
+
 ## Edit a static site
+
+**Files** includes the offline CodeMirror editor with syntax highlighting, find and replace, undo and Ctrl+S or Cmd+S. The owner can also select `dev:NAME` to edit existing UTF-8 text files in the public directory of a managed workspace up to 512 KiB. Saving checks the original content digest. Runtime files can contain executable code. Give access only to trusted operators.
+
+### Website rules
+
+Choose a local static site in **All sections → Website rules**. Configure HTTPS redirection, path redirects such as `old.html -> new.html`, a custom 404 file or a blocked site. One protected path can be a file, directory or `/`. Set a username and a password of 12 to 256 bytes. Protected requests use HTTPS. A blank password keeps the existing hash. Clearing the directory removes protection. These rules apply to the embedded HTTP and HTTPS listeners only. They are separate from file backups, Git, workspace servers, SFTP and external Linux deployments. Customer file access is independent of visitor passwords.
+
+Save a SHA-256 baseline after reviewing the deployed files. Subsequent comparisons list changed paths. The optional [ClamAV scanner](https://docs.clamav.net/manual/Usage/ClamdProtocol.html) uses a running local daemon on Unix. Set `SERVERUS_CLAMD_SOCKET` to its absolute Unix socket path before starting the panel. The scan streams one static release to the daemon, reports detections and leaves files untouched. Configure signature updates and scanner limits separately.
+
 
 Open **Files**, select the site and edit a UTF-8 file up to 512 KiB. To create a folder, include it in the new path, for example `css/main.css`. Upload multiple files into a destination folder without overwriting existing names. Download any file, including binary assets. Copy or rename individual files, or rename a folder to move all its contents. Deleting a folder removes all descendants after confirmation. Empty folders have no separate record. Keep `index.html` at the root. Saving publishes a complete version in SQLite. It leaves the original source folder alone. If someone deployed a newer version, copy your draft before refreshing and apply it to the latest file.
 
@@ -199,6 +227,8 @@ Run `serverus install-stack` to see the exact commands. To execute the plan, use
 With Docker running locally in Linux container mode, open **Databases** as the owner. Choose MySQL 8.4, MariaDB 11.4, PostgreSQL 17 or Redis 7. Name the instance and save the connection details immediately. The panel shows the generated password once. Docker administrators can inspect the container environment. Wait for the database to finish initializing before connecting.
 
 Each instance uses a loopback port, one CPU, up to 1 GiB RAM and its own named Docker volume. Check the address again after restarting a container. Stopping or removing the container keeps its volume. Creating another instance with the same name allocates a fresh volume. Back up the data before removing any volume in Docker.
+
+For a running MySQL or MariaDB instance, select **phpMyAdmin** in **Databases**. The first start downloads [phpMyAdmin](https://docs.phpmyadmin.net/en/latest/setup.html#installing-using-docker) into a separate container on a per-database network. Open the loopback link on the Docker host and enter the database credentials. Stop the temporary web container under **Docker** when finished. Its network can remain attached to the database.
 
 ## Link two panels
 
@@ -269,6 +299,20 @@ Use an existing [Mailcow API](https://docs.mailcow.email/manual-guides/mailcow-U
 ```
 
 **Mailboxes** lists accounts for the specified domains only. Create a mailbox with a quota in MiB and copy the generated password immediately. You can disable and re-enable a mailbox. Confirm the result on your mail server. Serverus does not delete mail or run an SMTP or IMAP daemon.
+
+The [Mailcow alias API](https://github.com/mailcow/mailcow-dockerized/blob/master/data/web/api/openapi.yaml) supports forwarding and group addresses. Select one to 50 distinct existing mailboxes in configured domains. Turn eligible aliases on or off from the list. External recipients, catch-all rules and distribution list subscriptions are outside this workflow.
+
+## Signed extension catalog
+
+Open **Module store → Extensions**. Choose a built-in template or a signed local package, then install, open, disable, enable, update or remove it. Installed templates prefill the runtime form for review. Removing a template keeps environments created with it. The catalog accepts declarative settings and shortcuts to supported pages. It has no remote checkout or arbitrary executable plug-ins.
+
+A publisher can sign a manifest such as the following on an offline machine.
+
+```json
+{"kind":"serverus-extension-v1","id":"studio-web","version":1,"title":{"en":"Studio web"},"description":{"en":"PHP application with Redis"},"runtime":"nginx-php","config":{"php":"8.4"},"services":["redis"],"priceCents":0}
+```
+
+Store the trusted publisher's public key in `market.pub` in the private profile. Put the signed envelope in `market/studio-web.json`. English text is required and other interface languages are optional. The ID must match the filename. A new release increments the numeric version. For a paid package, a positive USD price in cents requires a signed grant in `market-studio-web.license` for this instance, package ID and expiry. Keep signing keys off the server. Installing or updating stores a snapshot. Enabling or opening a paid template requires a valid grant.
 
 ## Signed editions and updates
 
@@ -433,6 +477,12 @@ Example `cloudflare.json` with a token scoped to DNS access for one zone:
 ```
 
 Open **Domains & SFTP → Cloudflare DNS**. Review the previous IPv4 address and the requested one before confirming. The panel [lists records](https://developers.cloudflare.com/api/dns/records/methods/list/) again and rejects a stale preview. It can create or update a single DNS-only A record. Multiple or proxied A records require manual review. Other types and deletions remain external.
+
+## DNS zones and host diagnostics
+
+**DNS zones** manages local drafts. Add at least one NS record for `@`, use relative owner names and full DNS target names. MX values include a priority such as `10 mail.example.org`. Enter TXT values directly for SPF and DKIM. Save, inspect **BIND**, then download and validate the exported zone before publishing it on your authoritative server. The first apex NS supplies the SOA primary. Review the SOA serial against any existing zone. Changing or deleting a draft leaves live DNS untouched. The Cloudflare A record workflow is independent.
+
+**Server diagnostics** requires monitoring. Processes, load and network statistics depend on the host. Reports run fixed local commands when their tools are installed. Access can still be denied by the OS. Logs and network addresses may contain sensitive data. On Linux, supported systemd services can be started, stopped, restarted, enabled or disabled with explicit confirmation when `SERVERUS_SERVICE_CONTROL=1`. This option is off by default. Keep the owner panel private and use narrowly scoped host privileges.
 
 ## Node status and local AI
 

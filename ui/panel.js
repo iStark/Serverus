@@ -22,7 +22,13 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     environments,
     dockerError = '',
     busy = false
+  let stopEditor
   const pages = {
+    sections: ['layout-dashboard', L.sections],
+    zones: ['network', L.zonesTitle],
+    git: ['network', L.gitTitle],
+    host: ['server', L.hostTools],
+    web: ['globe', L.webRules],
     apps: ['blocks', L.appsNav],
     onboarding: ['users', L.portalNav],
     mail: ['user-round', L.mailNav],
@@ -95,7 +101,8 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     (['gpu', 'services'].includes(key) && (!overview.scope || overview.buyer)) ||
     ['home', 'sites', 'files', 'log'].includes(key) ||
     (!overview.scope &&
-      (key === 'assistant' ||
+      (['sections', 'git', 'host', 'web', 'zones'].includes(key) ||
+        key === 'assistant' ||
         key === 'settings' ||
         key === 'api' ||
         [
@@ -307,6 +314,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         p.url = ''
         p.httpsUrl = ''
       }
+    await control.load(current)
     await commercial.load(current)
     await workspace.load(current)
     await services.load(current)
@@ -445,7 +453,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
       <div class="dev-name"><b>${esc(row.name)}</b><small>${esc(stacks[row.runtime])} ${runtimeManager.detail(row)}</small></div>
       ${status(row.running)}
       <div class="dev-address">${row.running && !demo ? `<a href="${esc(row.url)}" class="inline" rel="noopener noreferrer" target="_blank">${esc(row.url)} ${icon('external-link')}</a>${row.httpsUrl ? `<a class="inline" rel="noopener noreferrer" target="_blank" href="${esc(row.httpsUrl)}">${esc(row.httpsUrl)} ${icon('external-link')}</a>` : ''}` : `<small>${demo ? L.demo : esc(row.path)}</small>`}</div>
-      <div class="tools">${runtimeManager.actions(row)}${row.httpsUrl && !demo ? small('rt-cert', L.certificate, 'shield-check', row.name) : ''}${!demo ? small('env-folder', L.folderOpen, 'folder-open', row.name) : ''}
+      <div class="tools">${small('file-open', L.files, 'file-code', 'dev:' + row.name)}${runtimeManager.actions(row)}${row.httpsUrl && !demo ? small('rt-cert', L.certificate, 'shield-check', row.name) : ''}${!demo ? small('env-folder', L.folderOpen, 'folder-open', row.name) : ''}
       ${row.running || row.activeServices ? btn('env-stop', L.stop, 'square', '', row.name) : btn('env-start', L.start, 'play', '', row.name) + small('env-confirm', L.archive, 'box', row.name)}</div>
       </div>`,
               )
@@ -566,7 +574,29 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     <div class="box article"><h2>Serverus ${ops.edition()} ${esc(overview.version)}</h2><p>${demo ? L.demoInfo : L.localInfo}</p>
     ${demo ? btn('reset', L.resetDemo, 'rotate-ccw') : btn('logout', L.signOutPanel, 'log-out')}</div>`
   }
+  const control = window.serverusControl({
+    L,
+    $,
+    esc,
+    btn,
+    small,
+    icon,
+    code,
+    show,
+    done,
+    request,
+    refresh,
+    when,
+    size,
+    demo,
+    pages,
+    canSee,
+    overview: () => overview,
+    act,
+  })
   function render() {
+    stopEditor?.()
+    stopEditor = null
     sessionStorage.setItem('serverus-page', current)
     const client = !!overview.scope
     const member = overview.identity
@@ -574,8 +604,8 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     document.title = title + ' — Serverus' + (demo ? ' · ' + L.demo : '')
     shell.innerHTML = `<aside>${logo}
     <div class="node">${icon('monitor')}<div><b>${client ? L.mini : 'Serverus ' + ops.edition()}</b><small>${client ? esc(member ? member.org + ' / ' + member.username : overview.scope) : esc({ windows: 'Windows', linux: 'Linux', macos: 'macOS' }[overview.os] || overview.os)}</small></div><span></span></div>
-    <nav>${nav('home')}${canSee('monitor') ? nav('monitor') : ''}${nav('sites')}${nav('files')}${canSee('cloud') ? nav('cloud') : ''}${canSee('gpu') ? nav('gpu') : ''}${canSee('environments') ? nav('environments') : ''}${canSee('docker') ? nav('databases') + nav('docker') : ''}${canSee('nodes') ? nav('nodes') : ''}${nav('log')}
-      ${!client ? `<h4>${L.management}</h4>${nav('accounts')}${nav('onboarding')}${nav('billing')}${nav('services')}${canSee('proxmox') ? nav('proxmox') : ''}${nav('hosting')}${nav('backups')}${nav('apps')}${nav('mail')}${nav('catalog')}${nav('assistant')}${nav('api')}${nav('settings')}` : canSee('services') ? nav('services') : ''}${canSee('security') ? nav('security') : ''}</nav>
+    <nav>${nav('home')}${!client ? nav('sections') : ''}${canSee('monitor') ? nav('monitor') : ''}${nav('sites')}${nav('files')}${!client ? nav('git') : ''}${canSee('cloud') ? nav('cloud') : ''}${canSee('gpu') ? nav('gpu') : ''}${canSee('environments') ? nav('environments') : ''}${canSee('docker') ? nav('databases') + nav('docker') : ''}${canSee('nodes') ? nav('nodes') : ''}${nav('log')}
+      ${!client ? `<h4>${L.management}</h4>${nav('accounts')}${nav('onboarding')}${nav('billing')}${nav('services')}${canSee('proxmox') ? nav('proxmox') : ''}${nav('hosting')}${nav('zones')}${nav('backups')}${nav('apps')}${nav('mail')}${nav('catalog')}${nav('assistant')}${nav('api')}${nav('host')}${nav('settings')}` : canSee('services') ? nav('services') : ''}${canSee('security') ? nav('security') : ''}</nav>
     <div class="aside-foot">${demo && !client && document.documentElement.hasAttribute('data-provider') ? `<a href="../provider/">${icon('network')} ${L.providerDemo}</a>` : ''}${demo ? `<a href="../">${icon('arrow-left')} ${L.backToSite}</a>` : btn('logout', L.logout, 'log-out')}<small>Serverus v${esc(overview.version)}</small></div>
     </aside>
     <div class="workspace">
@@ -595,10 +625,14 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         ${member ? `<div class="demo-note">${esc(member.org)} / ${esc(member.username)} · ${L[member.role]} · ${esc(member.site)}</div>` : ''}<div class="title"><h1>${title}</h1>
           ${current === 'environments' ? btn('rt-catalog', L.rtManager, 'blocks') + btn('env-new', L.newEnv, 'plus', 'primary') : current === 'home' || current === 'sites' ? (client ? (canEdit() ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : '') : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
         </div>
-        ${{ apps: commercial.render, mail: commercial.render, onboarding: commercial.render, publisher: commercial.render, cloud: workspace.cloud, gpu: workspace.gpu, security: workspace.security, services: services.services, assistant: services.assistant, catalog: () => '<div class="buttons app-tabs">' + btn('go', L.appsNav, 'blocks', '', 'apps') + btn('go', L.licenseNav, 'shield-check', '', 'publisher') + '</div>' + ops.catalog(), monitor: ops.metrics, proxmox: ops.virtual, accounts: hosted.accounts, billing: hosted.billing, hosting: () => hosted.hosting() + services.dns() + ops.deploy(), backups: () => ops.schedule() + hosted.backups(), home, files: features.files, nodes: () => services.nodes() + features.nodes(), databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: () => dockerPage() + services.setup(), api: apiPage, settings }[current]()}
+        ${{ sections: control.sections, git: control.git, host: control.host, web: control.web, zones: control.zones, apps: commercial.render, mail: commercial.render, onboarding: commercial.render, publisher: commercial.render, cloud: workspace.cloud, gpu: workspace.gpu, security: workspace.security, services: services.services, assistant: services.assistant, catalog: () => '<div class="buttons app-tabs">' + btn('go', L.appsNav, 'blocks', '', 'apps') + btn('go', L.licenseNav, 'shield-check', '', 'publisher') + '</div>' + control.market() + ops.catalog(), monitor: ops.metrics, proxmox: ops.virtual, accounts: hosted.accounts, billing: hosted.billing, hosting: () => hosted.hosting() + services.dns() + ops.deploy(), backups: () => ops.schedule() + hosted.backups(), home, files: features.files, nodes: () => services.nodes() + features.nodes(), databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: () => dockerPage() + services.setup(), api: apiPage, settings }[current]()}
       </main>
     </div><button class="shade" data-action="menu" aria-label="${L.closeMenu}"></button>`
     if (current === 'api' && enabled('mcp')) config()
+    if (current === 'files' && $('#source-code') && window.serverusCode && window.ResizeObserver)
+      stopEditor = window.serverusCode($('#source-code'), $('.file-head b').textContent, L, () =>
+        $('[data-action=fx-save]')?.click(),
+      )
   }
 
   function validName(n) {
@@ -702,6 +736,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     submit.disabled = true
     submit.textContent = L.wait
     try {
+      if (form.id.startsWith('ctl-')) return await control.submit(form)
       if (form.id === 'rt-form') return await runtimeManager.submit(form)
       if (form.id.startsWith('biz-')) return await commercial.submit(form)
       if (form.id.startsWith('ws-')) return await workspace.submit(form)
@@ -742,6 +777,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   })
   document.addEventListener('input', (e) => {
     const el = e.target
+    if (el.id === 'section-query') control.search(el.value)
     if (el.id === 'file-project') features.choose(el.value).catch(fail)
     if (el.form?.id === 'env-form' && ['runtime', 'php', 'engine'].includes(el.name)) envPlan()
     if (el.id === 'query') {
@@ -765,6 +801,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     }
   })
   async function act(a, n) {
+    if (a.startsWith('ctl-')) return control.action(a.slice(4), n)
     if (a.startsWith('rt-')) return runtimeManager.act(a, n)
     if (a.startsWith('first-')) return wizard.act(a.slice(6), n)
     if (a.startsWith('biz-')) return commercial.act(a, n)
@@ -886,6 +923,10 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     busy = true
     target.disabled = true
     try {
+      if (target.dataset.action === 'ctl-delrow') {
+        target.closest('.zone-row')?.remove()
+        return
+      }
       await act(target.dataset.action, target.dataset.name)
     } catch (e) {
       fail(e)

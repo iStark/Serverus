@@ -1,6 +1,6 @@
 # Serverus UI
 
-The browser client uses plain HTML, CSS and JavaScript. There is no build step. `index.html` loads `i18n.js`, `services.js`, `commercial.js`, `workspace.js`, `ops.js`, `hosting.js`, `features.js`, `first-run.js`, `runtime.js` and `panel.js` in that order. The client calls the REST API on the same origin. See `assets/base.css` for shared colors, typography, buttons and dialogs. Panel layout lives in `panel.css`.
+The browser client uses plain HTML, CSS and JavaScript. The distributed UI includes the editor bundle. Editing the panel itself requires no build step. `index.html` loads `i18n.js`, `services.js`, `commercial.js`, `workspace.js`, `ops.js`, `hosting.js`, `features.js`, `first-run.js`, `runtime.js`, `assets/editor.js`, `control.js` and `panel.js` in that order. The client calls the REST API on the same origin. See `assets/base.css` for shared colors, typography, buttons and dialogs. Panel layout lives in `panel.css`.
 
 ## Initial setup
 
@@ -9,6 +9,12 @@ The browser client uses plain HTML, CSS and JavaScript. There is no build step. 
 ## Runtime manager
 
 `runtime.js` renders the component catalog, project settings, log viewer and certificate download. The owner panel requests the current catalog from `GET /api/v1/environments`. Local extension manifests can prefill the editor. The owner reviews the selection before creation. Keep all manifest strings escaped and preserve the revision when submitting settings. Demo mode simulates installation, saves, restoration and lifecycle operations in browser storage.
+
+## Section directory and editor
+
+The owner can open **All sections** and focus the search field with Ctrl+K or Cmd+K. `control.js` filters entries by role, module and available host programs. Each `assets/sections.svg` symbol has its own illustration. Set the theme variables in `control.css`. The catalog opens a built-in page or fills in the runtime form. The registry does not execute package code.
+
+The CodeMirror sources are in [the editor directory](https://github.com/iStark/Serverus/tree/main/editor). Run `npm ci` and `node build.mjs` there to regenerate both the browser bundle and the notices in `ui/assets`. Commit both outputs. CodeMirror runs locally. A plain textarea remains available when the bundle cannot load.
 
 ## Edit locally
 

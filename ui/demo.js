@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.11.0',
+    version: '0.12.0',
     scope: null,
     containers: [
       {
@@ -42,11 +42,162 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.11.0'
+  db.version = '0.12.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
   const L = window.demoStrings
+  if (scope && ['git', 'workspace', 'extensions', 'web', 'host', 'zones'].includes(area))
+    throw Error(L.ownerOnly)
+  if (area === 'zones') {
+    const zones = (db.zones ??= [])
+    if (!body) return { zones }
+    const { name, action, records, revision } = body
+    const prev = zones.find((x) => x.name === name)
+    if ((prev?.revision || 0) !== revision) throw Error(L.staleRevision)
+    const ns = records?.find((r) => r.host === '@' && r.type === 'NS')
+    if (action === 'save' && (!ns || !/^[a-z0-9.-]+\.[a-z]+$/.test(name))) throw Error(L.zoneInvalid)
+    db.zones = zones.filter((x) => x.name !== name)
+    if (action === 'save') {
+      const dot = (s) => s.replace(/\.$/, '') + '.'
+      const bind =
+        `$ORIGIN ${name}.\n$TTL 3600\n@ IN SOA ${dot(ns.value)} hostmaster.${name}. ( ${revision + 1} 3600 900 1209600 300 )\n` +
+        records
+          .map(
+            (r) =>
+              `${r.host} ${r.ttl} IN ${r.type} ${r.type === 'TXT' ? JSON.stringify(r.value) : ['NS', 'CNAME', 'MX'].includes(r.type) ? dot(r.value) : r.value}\n`,
+          )
+          .join('')
+      db.zones.push({ name, records, revision: revision + 1, bind })
+    }
+    save()
+    return { ok: true }
+  }
+  const packages = (db.packages ??= [
+    { id: 'core-web', title: 'Nginx · PHP 8.4', runtime: 'nginx-php', config: { php: '8.4' }, services: [] },
+    {
+      id: 'core-shop',
+      title: 'Apache · PHP 8.3 · MySQL',
+      runtime: 'apache-php',
+      config: { php: '8.3' },
+      services: ['mysql'],
+    },
+    { id: 'core-node', title: 'Node.js · Redis', runtime: 'node', config: {}, services: ['redis'] },
+  ])
+  if (area === 'databases' && action === 'phpmyadmin' && !scope) return { ok: true }
+  if (area === 'extensions') {
+    if (body) {
+      const p = packages.find((x) => x.id === body.id)
+      if (!p) throw Error(L.unknownModule)
+      p.installed = body.action !== 'remove'
+      p.enabled = !['disable', 'remove'].includes(body.action)
+      save()
+    }
+    return {
+      items: packages.map((p, i) => ({
+        ...p,
+        licensed: true,
+        version: 1,
+        latest: 1,
+        description: [L.pkgWeb, L.pkgShop, L.pkgNode][i],
+      })),
+    }
+  }
+  if (area === 'workspace') {
+    const server = db.dev.find((s) => s.name === name)
+    if (!server) throw Error(L.missingProject)
+    const path =
+      server.runtime === 'node' ? 'server.cjs' : server.runtime.includes('php') ? 'index.php' : 'index.html'
+    let content =
+      server.demoContent ??
+      (path === 'server.cjs'
+        ? "console.log('Serverus')"
+        : path === 'index.php'
+          ? '<?php echo PHP_VERSION;'
+          : '<h1>Serverus</h1>')
+    if (body.action === 'list') return { files: [{ path, bytes: content.length }] }
+    if (body.action === 'write') {
+      server.demoContent = content = body.content
+      save()
+    }
+    return { path, content, revision: String(content.length) }
+  }
+  if (area === 'git') {
+    const links = (db.gitLinks ??= [])
+    if (!body) return { links, interval: 60 }
+    const item = links.find((r) => r.name === body.name)
+    if (body.action === 'link') {
+      if (db.projects.some((p) => p.name === body.name) || !/^[a-z0-9][a-z0-9-]{0,47}$/.test(body.name))
+        throw Error(L.invalidName)
+      const now = Math.floor(Date.now() / 1000)
+      db.projects.push({ name: body.name, revision: 1, created: now, running: true, bytes: 2052, files: 1 })
+      links.push({
+        ...body,
+        branch: body.branch || 'main',
+        directory: body.directory || 'public',
+        revision: 1,
+        current: 1,
+        head: '3af6aa12810b',
+        checked: now,
+      })
+    } else if (body.action === 'unlink') db.gitLinks = links.filter((x) => x !== item)
+    else if (body.action === 'sync') {
+      item.checked = Math.floor(Date.now() / 1000)
+      item.revision = item.current
+    } else item.automatic = body.action === 'resume'
+    save()
+    return { ok: true }
+  }
+  if (area === 'web') {
+    const site = db.projects.find((s) => s.name === name)
+    const r = (site.ruleset ??= {
+      revision: 0,
+      siteRevision: site.revision,
+      baseline: false,
+      changes: [],
+      rules: { directory: '', username: '', missing: '', redirects: {} },
+    })
+    if (body?.action === 'save') {
+      r.rules = body.rules
+      r.revision++
+      r.protected = !!r.rules.directory
+    }
+    if (body?.action === 'baseline') r.baseline = true
+    save()
+    return r
+  }
+  if (area === 'host') {
+    if (body) return { text: L.demo + ' · ' + body.name, ok: true }
+    return {
+      os: 'Linux',
+      host: 'demo-01',
+      interfaces: [{ name: 'eth0', received: 349182718, transmitted: 5192336456, rx: 512000, tx: 1123456 }],
+      kernel: '6.8',
+      load: [0.43, 0.28, 0.11],
+      count: 3,
+      control: false,
+      reports: [
+        'network',
+        'sockets',
+        'firewall',
+        'queue',
+        'dns',
+        'jobs',
+        'cron',
+        'apache',
+        'web',
+        'alerts',
+        'mysql',
+      ],
+      units: ['nginx', 'postfix', 'mysql'].map((name) => ({ name, active: 'active', startup: 'enabled' })),
+      processes: ['nginx', 'php-fpm', 'mysqld'].map((name, i) => ({
+        name,
+        pid: 100 + i,
+        memory: 50000000 * (i + 1),
+        cpu: 8 - i,
+      })),
+    }
+  }
   for (const key of ['monitor', 'proxmox', 'deploy', 'snapshots']) db.modules[key] ??= true
   if (['metrics', 'proxmox', 'archives', 'editions', 'deploy'].includes(area) && scope)
     throw Error(L.ownerOnly)
@@ -79,7 +230,20 @@ function simulate(path, body) {
     const boxes = (db.mailboxes ??= [
       { domain: 'studio.example.org', user: 'team', active: true, bytes: 1024 ** 3, used: 32521405 },
     ])
-    if (!body) return { domains: ['studio.example.org'], mailboxes: boxes }
+    if (scope) throw Error(L.ownerOnly)
+    const forwards = (db.forwards ??= [])
+    if (!body) return { domains: ['studio.example.org'], mailboxes: boxes, forwards }
+    if (['toggle', 'forward'].includes(body.action)) {
+      const address = body.user + '@' + body.domain
+      const found = forwards.find((r) => r.address === address)
+      if (body.action === 'toggle') found.active = body.enabled
+      else {
+        if (found || boxes.some((m) => m.user + '@' + m.domain === address)) throw Error(L.mailError)
+        forwards.push({ address, id: Date.now(), targets: body.targets, active: true })
+      }
+      save()
+      return { ok: true }
+    }
     const item = boxes.find((m) => m.user === body.user && m.domain === body.domain)
     if (body.action === 'enable') item.active = body.enabled
     else {
@@ -699,7 +863,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.11.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.12.0', os: 'Linux' }
   }
 
   if (area === 'runtime' && name === 'install') {
@@ -717,7 +881,8 @@ function simulate(path, body) {
       tool,
       ready: tool === 'php84' || installed('native', tool),
       download: true,
-      source: 'https://demo.invalid/' + tool, bytes: 33554432,
+      source: 'https://demo.invalid/' + tool,
+      bytes: 33554432,
     }))
     if (action === 'logs') return { text: '[Serverus] ' + name + ' · ' + window.demoStrings.demo }
     if (!body)
@@ -745,6 +910,7 @@ function simulate(path, body) {
             ready: installed('docker', tool),
           })),
           presets: [
+            ...packages.filter((p) => p.enabled),
             {
               id: 'shop',
               title: 'Nginx · PHP 8.4 · Redis',

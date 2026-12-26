@@ -1,0 +1,146 @@
+# Hosting feature coverage in Serverus 0.12.0
+
+This checklist tracks the 73 tasks visible in the reference [BrainyCP](https://brainycp.com/) section directory. The scope is that directory, including integrations that depend on a particular operating system. Other versions of BrainyCP may have additional functions.
+
+**13 available, 50 partial, 10 missing.** Available means an operator can perform the listed task within the stated scope. Partial means an important operation is missing, including cases with read-only diagnostics. Missing means there is no corresponding workflow. None of these labels certifies production readiness.
+
+The sidebar and status strip are navigation aids. Serverus provides a searchable section directory, a system dashboard, host reports and linked panels. Continuous TCP state counts, individual port indicators and a single cluster-wide dashboard remain open. Local web rules and file scans apply to the embedded listener. External Caddy deployments have a separate configuration.
+
+## Control
+
+| # | Operator task | State | Scope and remaining work |
+| --- | --- | --- | --- |
+| 1 | Server configuration | Partial | Settings, edition presets, service status and opt-in systemd actions. Add host provisioning, time and hostname management. |
+| 2 | Host accounts | Partial | Organizations, subscriptions, site members, invitations and roles. Complete OS-level account lifecycle. |
+| 3 | Host account groups | Partial | Organizations group sites and users. Add reusable resource and permission groups. |
+| 4 | Host account packages | Partial | Plans enforce site and static file quotas. Add quotas for mail, databases, compute and transfer. |
+| 5 | Manage Jail | Missing | Add per-user filesystem and process isolation policies with independent enforcement tests. |
+| 6 | IP address manager | Partial | Host reports show addresses and hosting maps IPv4 addresses to domains. Add pool allocation, binding and release. |
+| 7 | Update | Available | Verify a signed update feed, check the installed version, apply a verified replacement and retain a backup. Requires a configured publisher. |
+
+## Webserver
+
+| # | Operator task | State | Scope and remaining work |
+| --- | --- | --- | --- |
+| 8 | Install web server | Available | The runtime manager prepares Nginx or Apache with a supported native environment or Docker. |
+| 9 | Install and configure PHP | Available | Choose PHP 8.3, 8.4 or 8.5, extensions, memory and upload limits per managed workspace. |
+| 10 | Remove web server and PHP | Partial | Stop or archive a workspace. Add dependency-aware removal of shared runtime packages. |
+| 11 | Directory password | Available | Protect one static path or the entire local site with a password over HTTPS. |
+| 12 | HTTP redirect | Available | Redirect local HTTP requests to the matching HTTPS listener. |
+| 13 | Site redirects | Partial | Temporary path redirects within a local site. Add permanent rules, wildcard hosts and external targets. |
+| 14 | Website optimization | Missing | Add per-site compression, cache headers, expiry and measurement. |
+| 15 | Error pages | Partial | Choose a custom local 404 file. Add configurable handling of other HTTP error codes. |
+| 16 | Individual virtual host configuration | Partial | Per-project runtime settings and generated hosting configuration. Add validated custom vhost directives and rollback on reload failure. |
+| 17 | Configure user.ini | Partial | Set selected PHP options per workspace. Add per-directory overrides and show effective settings. |
+| 18 | ModSecurity | Missing | Add rule set installation, per-site exclusions and event review. |
+| 19 | Sites | Available | Create, deploy, edit, stop, start, roll back and remove local sites. Linux hosting uses a separate reviewed deployment. |
+| 20 | Cloudflare | Partial | Preview and apply a single DNS-only A record with a scoped token. Add proxy settings, record sets and cache operations. |
+| 21 | Banned domains | Partial | Block a single static site. Add a global domain policy covering registration and deployed virtual hosts. |
+
+## Database
+
+| # | Operator task | State | Scope and remaining work |
+| --- | --- | --- | --- |
+| 22 | MySQL and MariaDB management | Partial | Container lifecycle, persistent volumes and optional process list. Add users, grants, server tuning, dump and restore. |
+| 23 | Manage phpMyAdmin | Available | Start or reopen phpMyAdmin on loopback for a running managed MySQL or MariaDB instance. Stop it in Docker. |
+| 24 | MySQL database | Partial | Provision a MySQL 8.4 instance with an application database and generated credentials. Add independent schema and user management. |
+| 25 | PostgreSQL database | Partial | Provision PostgreSQL 17 with an application database. Add independent database, role and permission management. |
+
+## Mail
+
+| # | Operator task | State | Scope and remaining work |
+| --- | --- | --- | --- |
+| 26 | Outgoing mail service | Partial | Inspect Postfix or Exim and control supported units on configured Linux systems. Add relay, delivery and retry policies. |
+| 27 | Incoming mail service | Partial | Manage Mailcow mailboxes and inspect Dovecot state. Add inbound server provisioning, TLS and authentication settings. |
+| 28 | Bulk service installation | Missing | Add a reviewed, repeatable mail deployment with prerequisites and rollback. |
+| 29 | Configure mail service | Partial | Configure existing Mailcow domains and inspect local Postfix settings. Add editing, validation and reload. |
+| 30 | Queue control | Partial | Inspect Postfix and Exim queues. Add per-message details, retry, hold and confirmed removal. |
+| 31 | SPF control | Partial | Draft TXT records and reject multiple SPF policies at the same owner name. Add policy evaluation and DNS publication. |
+| 32 | Mail accounts | Partial | List, create, set the initial quota and enable or disable Mailcow accounts. Add quota changes, password reset and lifecycle management. |
+| 33 | Mail forwarding | Partial | Create and toggle Mailcow aliases to existing managed mailboxes. Add recipient editing, deletion and controlled external destinations. |
+| 34 | OpenDKIM control | Partial | Service state, optional Linux service actions and TXT drafting. Add selector provisioning, rotation and DNS verification. |
+| 35 | ClamAV control | Partial | Check installed version, daemon state and local site content. Add mail scanner configuration and signature update management. |
+| 36 | SpamAssassin control | Partial | Read service state and manage supported Linux units. Add scoring, per-mailbox settings and quarantine. |
+| 37 | Mail filtering | Missing | Add scoped rules with order, testing and activation. |
+| 38 | Mail statistics | Partial | Mailbox quota and usage are visible. Add inbound, outbound, bounced and rejected message counts. |
+| 39 | Check server in blacklists | Missing | Add opt-in checks with provider limits and result history. |
+| 40 | Mailing lists | Partial | Deliver a group address to up to 50 existing managed mailboxes. Add subscription, moderation, unsubscribe and bounce processing. |
+
+## Name Server
+
+| # | Operator task | State | Scope and remaining work |
+| --- | --- | --- | --- |
+| 41 | Name server | Partial | Read BIND status, validate installed configuration and control discovered units. Add authoritative server deployment. |
+| 42 | DNS zone management | Partial | Edit local A, AAAA, CNAME, MX, NS and TXT records, check conflicts and export BIND files. Add live multi-record apply, import and rollback. |
+| 43 | Nameservers | Partial | Manage NS records in drafts and derive SOA from the first apex NS. Add delegation and glue verification. |
+| 44 | DNS cluster | Missing | Add authenticated secondary enrollment, zone transfers, serial checks and recovery tests. Panel pairing alone does not replicate DNS. |
+
+## Applications
+
+| # | Operator task | State | Scope and remaining work |
+| --- | --- | --- | --- |
+| 45 | Application manager | Available | Install, start, stop and remove supported CMS stacks. Manage signed runtime presets and shortcuts in the module catalog. |
+| 46 | CMS autoinstaller | Partial | Provision WordPress or Joomla with a database using Compose. Complete CMS setup in its browser wizard. |
+| 47 | Install CMS for user | Missing | Add customer assignment, isolation, quotas and customer-specific credentials at installation. |
+| 48 | File manager | Available | Browse, edit, upload, download, copy, rename and delete static site files. Managed workspaces allow edits to existing public text files. |
+| 49 | SSH server | Partial | Hosting exports key-based SFTP access. Add SSH server configuration, key revocation and account policies. |
+| 50 | CRON | Partial | View available timers or crontab and schedule supported backups. Add scoped job creation, editing and execution history. |
+| 51 | FTP server | Partial | Inspect supported Linux FTP services and deploy SFTP separately. Add FTP and FTPS account, quota and TLS configuration. |
+| 52 | Web shell | Missing | Provide an isolated, authorized terminal with session limits, audit and revocation. |
+
+## Statistics
+
+| # | Operator task | State | Scope and remaining work |
+| --- | --- | --- | --- |
+| 53 | Process manager | Partial | Inspect CPU and memory for the busiest processes. Add process details and scoped lifecycle controls. |
+| 54 | TOP | Partial | Snapshot of up to 80 processes sorted by CPU and memory. Add continuous refresh, filtering and sorting. |
+| 55 | Traffic usage | Partial | Show per-interface totals and rates plus file and 404 response bytes per local site. Add interval history and customer attribution. |
+| 56 | Load average | Available | Display one, five and fifteen minute load averages where supported by the host. |
+| 57 | Statistics processing tools | Missing | Add scheduled aggregation, retention and export of per-site reports. |
+| 58 | Logging | Partial | Site events, runtime logs and supported service journals. Add access logs, search, retention and export. |
+| 59 | Service monitoring | Partial | Show systemd unit state, startup mode and logs. Add health probes, alerting and recovery policies. |
+| 60 | MySQL Processlist | Partial | Read the local mysqladmin process list if available and authorized. Add authenticated selection of managed database instances. |
+| 61 | Webserver status | Partial | Runtime state, service checks and configuration diagnostics. Add request, worker and connection statistics. |
+| 62 | Server information | Available | Host, OS, kernel, uptime, CPU, memory, filesystems and network activity. |
+| 63 | S.M.A.R.T. monitoring | Partial | Discover devices through smartctl. Add health attributes, self-tests, history and alerts. |
+
+## SSL certificates
+
+| # | Operator task | State | Scope and remaining work |
+| --- | --- | --- | --- |
+| 64 | Service certificates | Partial | Caddy can issue certificates for deployed domains. Add central service assignment, renewal monitoring and replacement. |
+| 65 | User certificates | Partial | Generate and download local public certificates. Add customer import, ACME management and expiry alerts. |
+
+## Backup
+
+| # | Operator task | State | Scope and remaining work |
+| --- | --- | --- | --- |
+| 66 | Configure backups | Partial | Schedule local and S3 copies of static releases. Add account, database, mailbox, DNS, policy and workspace recovery. |
+| 67 | Transfers between servers | Partial | Link panels and transfer site content. Add resumable account migration with verification and cutover. |
+
+## Network
+
+| # | Operator task | State | Scope and remaining work |
+| --- | --- | --- | --- |
+| 68 | Manage IPTables | Partial | Read supported firewall rules. Add rule changes, validation and timed rollback to prevent lockout. |
+| 69 | Monitor connections | Available | Inspect current sockets using host diagnostics where available. |
+| 70 | CSF Firewall | Partial | Inspect the current CSF rules. Add configuration, controlled changes and recovery. |
+| 71 | Server channel speed | Partial | Report sampled receive and transmit rates. Add a controlled throughput benchmark. |
+
+## Security
+
+| # | Operator task | State | Scope and remaining work |
+| --- | --- | --- | --- |
+| 72 | Antivirus | Partial | Scan an immutable static release with a configured local clamd socket on Unix. Add scheduled scans, history, alerts and quarantine review. |
+| 73 | Hash sum control | Available | Set a SHA-256 baseline for a local static site and report changed, added or removed files. |
+
+## Release criteria for provider use
+
+1. Exercise account isolation, quotas, IP allocation and recovery on separate Linux hosts. Include a restore of a whole customer, including permissions and secrets, in an isolated environment.
+2. Stage DNS changes with a real primary and secondary. Test SMTP delivery, TLS renewal, SPF and DKIM verification, failed deliveries and spam filtering on disposable test domains.
+3. Validate firewall and service changes with a recovery channel. Verify access controls, rollback and retained audit events for each privileged action.
+4. Test customer self-service and delegated administration for every resource. Record the platform, service versions and evidence for each completed task before promoting a partial row.
+
+## Related DirectAdmin workflows
+
+The [DirectAdmin feature list](https://www.directadmin.com/features_list.php) includes reseller administration and support tickets. Serverus currently has organization owners, plans and scoped site users. Reseller delegation and a ticket queue remain open. The [Git Manager](https://docs.directadmin.com/other-hosting-services/git/index.html) also covers hosted repositories and webhook deployment. Serverus polls linked repositories for committed static assets. [Account backup and migration](https://docs.directadmin.com/directadmin/backup-restore-migration/index.html) is a separate milestone beyond Serverus static release snapshots.
