@@ -192,6 +192,32 @@ window.serverusControl = ({
       <button type="button" class="btn" aria-label="${L.delete}" data-action="ctl-delrow">${icon('trash-2')}</button>
       <label>${L.zoneValue}<input required name="value" value="${esc(r.value)}" maxlength="2048"></label></div>`
   }
+  function antivirus() {
+    const a = rules.antivirus
+    if (!a) return ''
+    const latest = a.history[0]
+    const entry = (r) =>
+      `<div class="av-record ${r.count || r.scanned === null ? 'av-alert' : ''}"><b>${when(r.stamp)} · #${r.revision}</b><br>${r.scanned === null ? L.failed : L.scanned + ' · ' + r.scanned + ' · ' + L.detections + ' · ' + r.count}</div>`
+    const blocked = a.blocked
+      .map(
+        (m, i) =>
+          `<div class="av-record"><b>${esc(m.path)}</b><div class="buttons">${btn('ctl-unblock', L.avUnblock, 'rotate-ccw', '', String(i))}</div></div>`,
+      )
+      .join('')
+    const findings = (latest?.matches || [])
+      .map(
+        (m, i) =>
+          `<div class="av-record av-alert"><b>${esc(m.path)}</b><p>${esc(m.result)}</p>${latest.revision === rules.siteRevision && !a.blocked.some((b) => b.path === m.path && b.digest === m.digest) ? btn('ctl-block', L.avBlock, 'lock-keyhole', '', String(i)) : ''}</div>`,
+      )
+      .join('')
+    return `<section class="box article"><h2>ClamAV</h2><p>${L.avHelp}</p>
+    ${rules.scanner ? btn('ctl-scan', L.scanSite, 'shield-check') : noteMissing()}
+    ${rules.scanner || a.hours ? `<form id="ctl-schedule"><label>${L.avInterval}<select name="hours">${[0, 1, 6, 24, 168].map((h) => `<option value="${h}" ${a.hours === h ? 'selected' : ''}>${h || L.pauseBackup}</option>`).join('')}</select></label><div class="buttons"><button class="btn">${L.save}</button></div></form>` : ''}
+    ${a.due ? `<p>${L.schedule} · ${when(a.due)}</p>` : ''}
+    ${latest ? entry(latest) : ''}${findings}${blocked ? `<h3>${L.mailQuarantine}</h3>${blocked}` : ''}
+    ${a.history.length > 1 ? `<details><summary>${L.history} · ${a.history.length}</summary><div class="av-log">${a.history.map(entry).join('')}</div></details>` : ''}</section>`
+  }
+  const noteMissing = () => `<p>${L.unavailable}</p>`
   function web() {
     if (!rules)
       return `<article class="box article">${L.firstSite} ${btn('go', L.sites, 'globe', '', 'sites')}</article>`
@@ -201,6 +227,8 @@ window.serverusControl = ({
       .join('')}</div>
     <div class="ctl-split"><section class="box article"><h2>${esc(selected)}</h2>
     <form id="ctl-web">${toggle('https', L.httpsRules, r.https)}${toggle('blocked', L.blockSite, r.blocked)}
+      <h3>${L.webSpeed}</h3>${toggle('gzip', 'gzip', r.gzip)}
+      <label>${L.webCache}<input name="cacheSeconds" type="number" min="0" max="86400" required value="${Number(r.cacheSeconds || 0)}"></label><p>${L.webSpeedHint}</p>
       <label>${L.errorPage}<input name="missing" value="${esc(r.missing)}" placeholder="404.html"></label>
       <label>${L.redirects}<textarea name="redirects" rows="3" placeholder="old.html → new.html">${esc(
         Object.entries(r.redirects)
@@ -211,10 +239,10 @@ window.serverusControl = ({
       <div class="rt-cols"><label>${L.username}<input name="username" value="${esc(r.username)}" autocomplete="off"></label>
       <label>${L.password}<input type="password" minlength="12" maxlength="256" autocomplete="new-password" name="password" placeholder="${rules.protected ? '••••••••••••' : ''}"></label></div>
       <p>${L.webHelp}</p><button class="btn primary">${L.save}</button>
-    </form></section><div><section class="box article"><h2>${L.traffic}</h2><p>${L.requests} · ${rules.usage?.requests || 0}</p><p>${size(rules.usage?.bytes || 0)} · 404 × ${rules.usage?.errors || 0}</p></section>
+    </form></section><div><section class="box article"><h2>${L.traffic}</h2><p>${L.requests} · ${rules.usage?.requests || 0}</p><p>${size(rules.usage?.bytes || 0)} · 404 × ${rules.usage?.errors || 0}</p><p>${L.webSaved} · ${size(rules.savings?.saved || 0)}</p><p>gzip × ${rules.savings?.compressed || 0} · HTTP 304 × ${rules.savings?.hits || 0}</p></section>${antivirus()}
     <section class="box article"><h2>${L.integrity}</h2><p>SHA-256 · ${L.version} #${rules.siteRevision}</p>
     ${rules.baseline ? (rules.changes.length ? code('ctl-diff', rules.changes.join('\n')) : `<p>${L.noChanges}</p>`) : ''}
-    <div class="buttons">${btn('ctl-baseline', L.baseline, 'shield-check')}${rules.scanner ? btn('ctl-scan', L.scanSite, 'shield-check') : ''}</div></section></div></div>`
+    <div class="buttons">${btn('ctl-baseline', L.baseline, 'shield-check')}</div></section></div></div>`
   }
   const capabilities = (id) =>
     ({
@@ -337,9 +365,22 @@ window.serverusControl = ({
       selected = n
       return done()
     }
+    if (a === 'block' || a === 'unblock') {
+      const av = rules.antivirus
+      const enabled = a === 'block'
+      const { path, digest } = enabled ? av.history[0].matches[n] : av.blocked[n]
+      if (!confirm((enabled ? L.avBlock : L.avUnblock) + ' · ' + path + '?')) return
+      await request(
+        'web/' + selected,
+        { action: 'block', path, digest, enabled, revision: rules.siteRevision },
+        'PUT',
+      )
+      return done()
+    }
     if (a === 'scan') {
       show('ClamAV', '<p>' + L.wait + '</p><progress></progress>')
       const r = await request('web/' + selected, { action: 'scan', revision: rules.siteRevision }, 'PUT')
+      await done()
       return show(
         'ClamAV · ' + selected + ' #' + r.revision,
         `<p>${L.scanned} · ${r.scanned}</p><p>${L.detections} · ${r.matches.length}</p>` +
@@ -400,6 +441,8 @@ window.serverusControl = ({
         directory: v('directory'),
         automatic: d.has('automatic'),
       })
+    } else if (form.id === 'ctl-schedule') {
+      await request('web/' + selected, { action: 'schedule', hours: Number(v('hours')) }, 'PUT')
     } else if (form.id === 'ctl-web') {
       const redirects = Object.create(null)
       for (const row of v('redirects').split('\n').filter(Boolean)) {
@@ -414,6 +457,8 @@ window.serverusControl = ({
           revision: rules.revision,
           password: d.get('password') || null,
           rules: {
+            gzip: d.has('gzip'),
+            cacheSeconds: Number(v('cacheSeconds')),
             https: d.has('https'),
             blocked: d.has('blocked'),
             missing: v('missing'),

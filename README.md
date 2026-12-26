@@ -1,4 +1,4 @@
-# Serverus Local 0.14.0
+# Serverus Local 0.15.0
 
 Run PHP, Nginx, Apache or Node.js locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -10,9 +10,9 @@ Choose a build for your computer. Each wizard includes the panel and opens local
 
 | System | Installer | Open |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
-| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
-| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
 
 Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
 
@@ -21,20 +21,20 @@ Preview builds lack a publisher signature and Apple notarization. Your OS may bl
 **Windows x64, PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/install.ps1 | iex
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/install.ps1 | iex
 ```
 
 **Linux or macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/install.sh | sh
 ```
 
 Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
 
 The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
 
-For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.14.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
 
 ### Installation options
 
@@ -204,6 +204,10 @@ Choose a local static site in **All sections → Website rules**. Configure HTTP
 
 Save a SHA-256 baseline after reviewing the deployed files. Subsequent comparisons list changed paths. The optional [ClamAV scanner](https://docs.clamav.net/manual/Usage/ClamdProtocol.html) uses a running local daemon on Unix. Set `SERVERUS_CLAMD_SOCKET` to its absolute Unix socket path before starting the panel. The scan streams one static release to the daemon, reports detections and leaves files untouched. Configure signature updates and scanner limits separately.
 
+Run a scan on demand or every 1, 6, 24 or 168 hours while the agent is running. Enabling a schedule makes the first scan due immediately. The panel retains the latest 20 results and shows finding details for the latest scan. A failed scan leaves the site's status unverified. Review the current release and choose a detected file to deny HTTP access. A block matches one path and one SHA-256 digest. Replacing the content serves the replacement. Restoring the flagged bytes restores the denial until you unblock the file or replace the block at that path. Remove the cause in your source files and republish. Blocking cannot recall cached copies or revoke file manager access.
+
+For public static assets, turn on gzip and choose a private browser cache lifetime from 0 to 86400 seconds. The default of 0 keeps `no-store`. Start with a short lifetime if files change under the same name. The listener compresses eligible text, JSON, XML, SVG and WebAssembly responses of at least 512 bytes when the browser accepts gzip and the result is smaller. Cache validators are specific to the actual representation. Check compressed responses, bytes saved and conditional cache hits in the site view. Protected paths, requests with Authorization and error pages skip these optimizations.
+
 
 Open **Files**, select the site and edit a UTF-8 file up to 512 KiB. To create a folder, include it in the new path, for example `css/main.css`. Upload multiple files into a destination folder without overwriting existing names. Download any file, including binary assets. Copy or rename individual files, or rename a folder to move all its contents. Deleting a folder removes all descendants after confirmation. Empty folders have no separate record. Keep `index.html` at the root. Saving publishes a complete version in SQLite. It leaves the original source folder alone. If someone deployed a newer version, copy your draft before refreshing and apply it to the latest file.
 
@@ -292,6 +296,30 @@ Stopping keeps both containers. Removing a stack runs `docker compose down` with
 
 ## Mailboxes
 
+### Stage a new mail server
+
+Open the installation tool under **Mailboxes** to prepare a command. Preview works on any platform without downloading anything.
+
+```sh
+serverus install-mail --hostname mail.example.org
+```
+
+Applying the plan requires a dedicated Linux host and a trusted account with access to the local Docker socket and the installation directory. Review the [upstream requirements](https://docs.mailcow.email/getstarted/install/) and [Mailcow 2026-12a](https://github.com/mailcow/mailcow-dockerized/releases/tag/2026-12a) first. Use Docker Engine 28 or later, Compose with `--wait-timeout`, Git, Bash, jq, curl and OpenSSL. Allow at least 6 GiB of RAM, 7 GiB of RAM plus swap in total and 20 GiB free on the installation filesystem. Check Docker storage separately. Use an unused absolute directory below a trusted parent. The default is `/opt/serverus-mail`.
+
+**Applying the plan starts privileged services with host firewall and Docker access.** Upstream setup contacts external services, including a network provider lookup. Use an isolated machine with a recovery channel. Confirm the network settings and keep untrusted users off this host.
+
+```sh
+serverus install-mail --hostname mail.example.org --apply
+serverus install-mail --hostname mail.example.org --action status --apply
+serverus install-mail --hostname mail.example.org --action stop --apply
+```
+
+The installer checks the upstream Git revision, generates private configuration, disables automatic ACME and IPv6 and verifies every published Compose port binds to `127.0.0.1`. See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/). If the initial startup fails, it requests Compose teardown while preserving volumes. Inspect the installation directory after any failure. Running the installation command again starts a matching configuration. Existing unrelated directories and edited configurations are rejected. Manage subsequent customizations and upgrades through Mailcow.
+
+Before making the installation public, change the administrator password through a trusted local connection, review firewall rules, configure TLS, domains, DNS and backups, and verify delivery. Public exposure and API credentials require separate setup. The installer has been tested with simulated Docker operations and a resolved upstream Compose configuration. Full deployment and external delivery still require validation on a dedicated host.
+
+### Connect a running server
+
 Use an existing [Mailcow API](https://docs.mailcow.email/manual-guides/mailcow-UI/u_e-mailcow_ui-api/) with a dedicated, IP-restricted read/write key. Provision the server and its domains before connecting. Store the following configuration in `mailcow.json` in the private profile, restricted to the service account. Use mode 0600 on Unix.
 
 ```json
@@ -304,10 +332,21 @@ Use an existing [Mailcow API](https://docs.mailcow.email/manual-guides/mailcow-U
 - Create, edit, disable or delete a forwarding address. Choose one to 50 distinct existing mailboxes in configured domains. Check dependencies in Mailcow before deleting an alias. External targets, catch-all rules and subscription management are outside this workflow.
 - **SMTP · IMAP** checks the configured host on ports 587 (STARTTLS), 465 and 993 (TLS). No sign-in or test email is sent. **Mail statistics** summarizes matching messages among the latest 100 Rspamd scans. Authenticated senders in managed domains count as outgoing. Other messages with a managed envelope recipient count as incoming. Marked, deferred and rejected counts can overlap the direction totals. Use delivery logs for final outcomes.
 - **Mail queue** shows envelope details for Mailcow Postfix entries with up to 100 recipients, all in managed domains. Hold, release or retry a deferred message. Deletion requires placing a message on hold first. Each action asks for confirmation and rechecks the ID, state, time, size and addresses. A remote queue may change between the check and command. There is no bulk flush or purge. Local Postfix and Exim reports remain read-only.
+- **Quarantine** shows metadata for managed recipients and reports container state when available. Review one entry at a time. Releasing a message can train the upstream spam filter as legitimate mail. The panel refuses release if the virus flag is positive or unknown. Deletion is permanent. Both actions recheck the entry before sending the command. Neither the message body nor attachments are exposed through this view.
 - **Spam and filters** adjusts Rspamd thresholds and manages one Serverus Sieve postfilter. Choose a header, text to match and destination folder. The first matching rule wins. Use the local preview with sample header values, then explicitly enable the filter. Preview uses ASCII case folding and does not parse a full MIME message. An active external postfilter blocks activation. Save an empty rule list to delete the Serverus filter. The server must support `fileinto` and `mailbox`.
 - **SPF · DKIM · DMARC** suggests an MX target, an MX-based SPF policy, a monitoring-only DMARC record and a public DKIM record when available. Creating a missing DKIM key changes Mailcow immediately. Review the actual mail host and all legitimate senders. Saving only adds missing records to a local zone draft, preserving existing policies. Supply an authoritative NS for a new draft. Export and review the zone separately before publishing.
 
 The API exposes `GET /api/v1/mail`, `POST /api/v1/mail` and `POST /api/v1/mail/tools`. For example, submit `{"action":"queue"}` to the tools endpoint. Reuse an entry's exact `id` and `revision` for `{"action":"message","command":"hold","id":"…","revision":"…"}`. See [OpenAPI](openapi.json) for all operations. These routes are absent from the customer portal.
+
+### Check mail IP reputation
+
+This optional owner tool works independently of the Mailcow connector. Configure `mail-reputation.json` in the private profile, restricted to the service account (0600 on Unix). Replace the documentation values below with your sending IPv4 address, an authorized DNS-over-HTTPS resolver, the provider's DNSBL zone and its exact listing codes.
+
+```json
+{"address":"192.0.2.10","resolver":"dns.example.org","zone":"dnsbl.example.org","codes":["127.0.0.2"]}
+```
+
+Choose a resolver with the JSON endpoint `https://<resolver>/resolve?name=...&type=A`. Check the provider's access terms and query limits. Each manual run can disclose the address and zone to the resolver in up to three queries. Serverus checks the [RFC 5782 test addresses](https://www.rfc-editor.org/rfc/rfc5782) before looking up the configured IP. Inconclusive replies produce an unknown result. A clear result applies only to that zone at that time. The profile allows one check per hour and retains 30 results. Submit `{"action":"reputation","check":false}` to `POST /api/v1/mail/tools` to read history without making a query.
 
 ## Signed extension catalog
 

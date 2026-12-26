@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.14.0",
+    "version": "0.15.0",
     "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders. Owner setup and member links expire upon TOTP enrollment. Use the resulting session bearer for browser access. The local OS owner session remains available for CLI and MCP. The optional client portal listens on a separate loopback port behind HTTPS. Send browser requests to the configured HTTPS origin. It only accepts named members and offers a subset of the local API. An invitation authorizes TOTP enrollment only on that listener."
   },
   "servers": [
@@ -7541,6 +7541,15 @@
                         },
                         "username": {
                           "type": "string"
+                        },
+                        "gzip": {
+                          "type": "boolean"
+                        },
+                        "cacheSeconds": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 86400,
+                          "default": 0
                         }
                       },
                       "required": [
@@ -7549,7 +7558,9 @@
                         "missing",
                         "redirects",
                         "directory",
-                        "username"
+                        "username",
+                        "gzip",
+                        "cacheSeconds"
                       ],
                       "additionalProperties": false
                     },
@@ -7591,6 +7602,124 @@
                     },
                     "scanner": {
                       "type": "boolean"
+                    },
+                    "savings": {
+                      "type": "object",
+                      "properties": {
+                        "compressed": {
+                          "type": "integer"
+                        },
+                        "saved": {
+                          "type": "integer"
+                        },
+                        "hits": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "compressed",
+                        "saved",
+                        "hits"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "antivirus": {
+                      "type": "object",
+                      "properties": {
+                        "hours": {
+                          "type": "integer"
+                        },
+                        "due": {
+                          "type": "integer"
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "revision": {
+                                "type": "integer"
+                              },
+                              "stamp": {
+                                "type": "integer"
+                              },
+                              "scanned": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "scheduled": {
+                                "type": "boolean"
+                              },
+                              "count": {
+                                "type": "integer"
+                              },
+                              "matches": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "path": {
+                                      "type": "string"
+                                    },
+                                    "result": {
+                                      "type": "string"
+                                    },
+                                    "digest": {
+                                      "type": "string",
+                                      "pattern": "^[a-f0-9]{64}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "path",
+                                    "result",
+                                    "digest"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "revision",
+                              "stamp",
+                              "scanned",
+                              "scheduled",
+                              "count",
+                              "matches"
+                            ],
+                            "additionalProperties": false,
+                            "description": "A null scanned value denotes a failed scan. Only the latest entry includes per-file details."
+                          },
+                          "maxItems": 20
+                        },
+                        "blocked": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "digest": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "digest"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "hours",
+                        "due",
+                        "history",
+                        "blocked"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -7601,7 +7730,9 @@
                     "usage",
                     "baseline",
                     "changes",
-                    "scanner"
+                    "scanner",
+                    "savings",
+                    "antivirus"
                   ],
                   "additionalProperties": false
                 }
@@ -7638,7 +7769,7 @@
       "put": {
         "operationId": "setSiteRules",
         "summary": "Save rules, reset checksums or scan a static release",
-        "description": "Owner only. Use revision to save rules and siteRevision to reset the baseline or scan with a configured clamd socket.",
+        "description": "Owner only. Use revision to save rules and siteRevision to reset the baseline or scan with a configured clamd socket. Schedule selects 0 (off), 1, 6, 24 or 168 hours. A new schedule is due immediately. Block requires the current siteRevision, exact path and SHA-256 digest from a detection for that revision. Set enabled=false to remove the matching block. Blocking only affects the embedded static server. Browser caching and gzip exclude protected content and 404 responses.",
         "responses": {
           "200": {
             "description": "Success",
@@ -7675,6 +7806,15 @@
                             },
                             "username": {
                               "type": "string"
+                            },
+                            "gzip": {
+                              "type": "boolean"
+                            },
+                            "cacheSeconds": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 86400,
+                              "default": 0
                             }
                           },
                           "required": [
@@ -7683,7 +7823,9 @@
                             "missing",
                             "redirects",
                             "directory",
-                            "username"
+                            "username",
+                            "gzip",
+                            "cacheSeconds"
                           ],
                           "additionalProperties": false
                         },
@@ -7725,6 +7867,124 @@
                         },
                         "scanner": {
                           "type": "boolean"
+                        },
+                        "savings": {
+                          "type": "object",
+                          "properties": {
+                            "compressed": {
+                              "type": "integer"
+                            },
+                            "saved": {
+                              "type": "integer"
+                            },
+                            "hits": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "compressed",
+                            "saved",
+                            "hits"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "antivirus": {
+                          "type": "object",
+                          "properties": {
+                            "hours": {
+                              "type": "integer"
+                            },
+                            "due": {
+                              "type": "integer"
+                            },
+                            "history": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "revision": {
+                                    "type": "integer"
+                                  },
+                                  "stamp": {
+                                    "type": "integer"
+                                  },
+                                  "scanned": {
+                                    "type": "integer",
+                                    "nullable": true
+                                  },
+                                  "scheduled": {
+                                    "type": "boolean"
+                                  },
+                                  "count": {
+                                    "type": "integer"
+                                  },
+                                  "matches": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "path": {
+                                          "type": "string"
+                                        },
+                                        "result": {
+                                          "type": "string"
+                                        },
+                                        "digest": {
+                                          "type": "string",
+                                          "pattern": "^[a-f0-9]{64}$"
+                                        }
+                                      },
+                                      "required": [
+                                        "path",
+                                        "result",
+                                        "digest"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "revision",
+                                  "stamp",
+                                  "scanned",
+                                  "scheduled",
+                                  "count",
+                                  "matches"
+                                ],
+                                "additionalProperties": false,
+                                "description": "A null scanned value denotes a failed scan. Only the latest entry includes per-file details."
+                              },
+                              "maxItems": 20
+                            },
+                            "blocked": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "digest": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{64}$"
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "digest"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "hours",
+                            "due",
+                            "history",
+                            "blocked"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -7735,7 +7995,9 @@
                         "usage",
                         "baseline",
                         "changes",
-                        "scanner"
+                        "scanner",
+                        "savings",
+                        "antivirus"
                       ],
                       "additionalProperties": false
                     },
@@ -7758,11 +8020,16 @@
                               },
                               "result": {
                                 "type": "string"
+                              },
+                              "digest": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
                               }
                             },
                             "required": [
                               "path",
-                              "result"
+                              "result",
+                              "digest"
                             ],
                             "additionalProperties": false
                           }
@@ -7847,6 +8114,15 @@
                           },
                           "username": {
                             "type": "string"
+                          },
+                          "gzip": {
+                            "type": "boolean"
+                          },
+                          "cacheSeconds": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 86400,
+                            "default": 0
                           }
                         },
                         "additionalProperties": false
@@ -7882,6 +8158,64 @@
                     "required": [
                       "action",
                       "revision"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "schedule"
+                        ]
+                      },
+                      "hours": {
+                        "type": "integer",
+                        "enum": [
+                          0,
+                          1,
+                          6,
+                          24,
+                          168
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "hours"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "block"
+                        ]
+                      },
+                      "revision": {
+                        "type": "integer"
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "digest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "revision",
+                      "path",
+                      "digest",
+                      "enabled"
                     ],
                     "additionalProperties": false
                   }
@@ -8787,8 +9121,8 @@
     "/mail/tools": {
       "post": {
         "operationId": "mailTools",
-        "summary": "Inspect mail services and manage queue entries, DKIM, Rspamd and Sieve",
-        "description": "Owner only. Use the private Mailcow host and configured domains. Probe checks TLS and a protocol command. Traffic aggregates matching messages among the latest 100 scans. Queue only shows messages addressed entirely to managed domains. Supply the returned revision for a single message action. Deliver requires deferred, delete requires hold. DNS returns draft suggestions. DKIM generates a missing key on the server. Inspect returns thresholds and a filter revision. Submit an empty disabled rule list to delete the Serverus filter. An active external postfilter blocks activation. Only mutations require Provider rights when licensing is enforced.",
+        "summary": "Inspect mail, manage queue and quarantine entries, check IP reputation and configure filtering",
+        "description": "Owner only. Use the private Mailcow host and configured domains. Probe checks TLS and a protocol command. Traffic aggregates matching messages among the latest 100 scans. Queue only shows messages addressed entirely to managed domains. Supply the returned revision for a single message action. Deliver requires deferred, delete requires hold. DNS returns draft suggestions. DKIM generates a missing key on the server. Inspect returns thresholds and a filter revision. Submit an empty disabled rule list to delete the Serverus filter. An active external postfilter blocks activation. Only mutations require Provider rights when licensing is enforced. Quarantine returns metadata for configured recipients. A release delivers the message and marks it as ham. Virus or unknown flags prevent release. Review uses the exact ID and revision. Reputation reads history with check=false. Setting check=true runs up to three DNSBL queries through the private configured resolver, limited to once per hour. This operation only needs mail-reputation.json.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9028,6 +9362,72 @@
                       "revision",
                       "enabled",
                       "rules"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "quarantine"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "review"
+                        ]
+                      },
+                      "id": {
+                        "type": "integer"
+                      },
+                      "revision": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "command": {
+                        "type": "string",
+                        "enum": [
+                          "release",
+                          "delete"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id",
+                      "revision",
+                      "command"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "reputation"
+                        ]
+                      },
+                      "check": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "check"
                     ],
                     "additionalProperties": false
                   }
@@ -9297,6 +9697,124 @@
                       "required": [
                         "score",
                         "filter"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "entries": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "revision": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "sender": {
+                                "type": "string"
+                              },
+                              "recipient": {
+                                "type": "string",
+                                "format": "email"
+                              },
+                              "virus": {
+                                "type": "boolean"
+                              },
+                              "created": {
+                                "type": "integer"
+                              },
+                              "subject": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "revision",
+                              "sender",
+                              "recipient",
+                              "virus",
+                              "created",
+                              "subject"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "services": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "running": {
+                                "type": "boolean",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "running"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "entries",
+                        "services"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "address": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "next": {
+                          "type": "integer"
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "address": {
+                                "type": "string"
+                              },
+                              "stamp": {
+                                "type": "integer"
+                              },
+                              "result": {
+                                "type": "string",
+                                "enum": [
+                                  "listed",
+                                  "clear",
+                                  "unknown"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "address",
+                              "stamp",
+                              "result"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 30
+                        }
+                      },
+                      "required": [
+                        "address",
+                        "next",
+                        "history"
                       ],
                       "additionalProperties": false
                     }

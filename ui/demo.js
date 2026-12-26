@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.14.0',
+    version: '0.15.0',
     scope: null,
     containers: [
       {
@@ -42,7 +42,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.14.0'
+  db.version = '0.15.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -157,6 +157,34 @@ function simulate(path, body) {
       changes: [],
       rules: { directory: '', username: '', missing: '', redirects: {} },
     })
+    r.scanner = true
+    r.savings ??= { saved: 742811, compressed: 54, hits: 12 }
+    r.usage ??= { requests: 101, bytes: 862111, errors: 1 }
+    const av = (r.antivirus ??= { hours: 0, due: 0, history: [], blocked: [] })
+    const stamp = Math.floor(Date.now() / 1000)
+    if (body?.action === 'schedule') {
+      av.hours = body.hours
+      av.due = body.hours ? stamp + body.hours * 3600 : 0
+    }
+    if (body?.action === 'scan') {
+      const matches = [{ path: 'sample.txt', digest: 'demo', result: 'ClamAV · ' + L.demo }]
+      const scan = {
+        matches,
+        stamp,
+        count: 1,
+        scanned: site.files,
+        revision: site.revision,
+        scheduled: false,
+      }
+      av.history.unshift(scan)
+      av.history = av.history.slice(0, 20)
+      save()
+      return scan
+    }
+    if (body?.action === 'block') {
+      av.blocked = av.blocked.filter((b) => b.path !== body.path)
+      if (body.enabled) av.blocked.push({ path: body.path, digest: body.digest })
+    }
     if (body?.action === 'save') {
       r.rules = body.rules
       r.revision++
@@ -255,6 +283,41 @@ function simulate(path, body) {
         },
       ])
       switch (body.action) {
+        case 'quarantine': {
+          const entries = (db.held ??= [false, true].map((virus, i) => ({
+            id: i + 1,
+            sender: 'updates@example.org',
+            subject: virus ? 'sample.zip' : 'Newsletter',
+            recipient: 'team@studio.example.org',
+            created: Math.floor(Date.now() / 1000) - 300,
+            virus,
+            revision: 'demo',
+          })))
+          save()
+          return {
+            entries,
+            services: ['clamd', 'rspamd', 'postfix', 'dovecot'].map((s) => ({
+              name: s + '-mailcow',
+              running: true,
+            })),
+          }
+        }
+        case 'review': {
+          const item = db.held.find((e) => e.id === body.id)
+          if (!item || item.revision !== body.revision) throw Error(L.mailChanged)
+          if (item.virus && body.command === 'release') throw Error(L.mailVirus)
+          db.held = db.held.filter((e) => e !== item)
+          break
+        }
+        case 'reputation': {
+          const address = '192.0.2.10'
+          const history = (db.checks ??= [])
+          if (body.check) {
+            history.unshift({ address, result: 'clear', stamp: Math.floor(Date.now() / 1000) })
+            save()
+          }
+          return { address, history, next: 0 }
+        }
         case 'traffic':
           return { incoming: 37, outgoing: 14, rejected: 4, marked: 8, deferred: 2 }
         case 'probe':
@@ -1084,7 +1147,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.14.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.15.0', os: 'Linux' }
   }
 
   if (area === 'runtime' && name === 'install') {

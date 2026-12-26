@@ -1,8 +1,8 @@
-# Hosting feature coverage in Serverus 0.14.0
+# Hosting feature coverage in Serverus 0.15.0
 
 This checklist tracks the 73 tasks visible in the reference [BrainyCP](https://brainycp.com/) section directory. The scope is that directory, including integrations that depend on a particular operating system. Other versions of BrainyCP may have additional functions.
 
-**17 available, 48 partial, 8 missing.** Available means an operator can perform the listed task within the stated scope. Partial means an important operation is missing, including cases with read-only diagnostics. Missing means there is no corresponding workflow. None of these labels certifies production readiness.
+**20 available, 48 partial, 5 missing.** Available means an operator can perform the listed task within the stated scope. Partial means an important operation is missing, including cases with read-only diagnostics. Missing means there is no corresponding workflow. None of these labels certifies production readiness.
 
 The sidebar and status strip are navigation aids. Serverus provides a searchable section directory, a system dashboard, host reports and linked panels. Continuous TCP state counts, individual port indicators and a single cluster-wide dashboard remain open. Local web rules and file scans apply to the embedded listener. External Caddy deployments have a separate configuration.
 
@@ -28,7 +28,7 @@ The sidebar and status strip are navigation aids. Serverus provides a searchable
 | 11 | Directory password | Available | Protect one static path or the entire local site with a password over HTTPS. |
 | 12 | HTTP redirect | Available | Redirect local HTTP requests to the matching HTTPS listener. |
 | 13 | Site redirects | Partial | Temporary path redirects within a local site. Add permanent rules, wildcard hosts and external targets. |
-| 14 | Website optimization | Missing | Add per-site compression, cache headers, expiry and measurement. |
+| 14 | Website optimization | Available | Enable gzip, private cache expiry and variant ETags per local static site. Measure compression savings and conditional cache hits. |
 | 15 | Error pages | Partial | Choose a custom local 404 file. Add configurable handling of other HTTP error codes. |
 | 16 | Individual virtual host configuration | Partial | Per-project runtime settings and generated hosting configuration. Add validated custom vhost directives and rollback on reload failure. |
 | 17 | Configure user.ini | Partial | Set selected PHP options per workspace. Add per-directory overrides and show effective settings. |
@@ -48,24 +48,24 @@ The sidebar and status strip are navigation aids. Serverus provides a searchable
 
 ## Mail
 
-Mailcow coverage assumes an existing installation with the necessary API permissions. Verification used a loopback HTTPS adapter, TLS protocol fixtures, Dovecot Sieve compilation and two local message simulations on Linux x64. End-to-end Mailcow deployment and public delivery remain unverified.
+Mailbox operations require a configured Mailcow API with access to the selected domains. Linux x64 tests used a local HTTPS adapter, TLS fixtures, a mock DNS resolver and simulated installation commands. The upstream Compose model resolved to 18 services with 13 ports published on loopback. Full deployment and public mail delivery remain unverified.
 
 | # | Operator task | State | Scope and remaining work |
 | --- | --- | --- | --- |
 | 26 | Outgoing mail service | Partial | Inspect Postfix or Exim, control supported Linux units, toggle SMTP login per Mailcow account and check TLS on 465 and STARTTLS on 587. Add relay and retry policies. |
-| 27 | Incoming mail service | Partial | Check IMAPS, inspect Dovecot and set individual IMAP, POP3 and Sieve access in Mailcow. Add inbound server provisioning and TLS policy management. |
-| 28 | Bulk service installation | Missing | Add a reviewed, repeatable mail deployment with prerequisites and rollback. |
+| 27 | Incoming mail service | Partial | Stage a loopback Mailcow installation, check IMAPS, inspect Dovecot and set individual IMAP, POP3 and Sieve access. Add public inbound provisioning and TLS policy management. |
+| 28 | Bulk service installation | Partial | Preview and stage pinned Mailcow on a dedicated Linux Docker host. Check prerequisites, stop, restart and request teardown on failed first startup. Validate the complete deployment, public DNS and TLS. |
 | 29 | Configure mail service | Partial | Manage mailbox permissions and spam thresholds in Mailcow, inspect local Postfix settings and test service TLS. Add server-wide editing, validation and reload. |
 | 30 | Queue control | Available | Inspect, hold, release, retry deferred entries and confirm deletion of held messages in Mailcow Postfix for managed recipients only. Local Postfix and Exim reports remain read-only. |
 | 31 | SPF control | Partial | Generate a suggested SPF policy and preserve existing policies in revisioned DNS drafts. Add live verification, sender evaluation and publication. |
 | 32 | Mail accounts | Available | List, create, enable, disable and remove Mailcow accounts. Change quotas, reset local passwords and verify individual protocol settings. Removal requires a disabled mailbox and typed confirmation. |
 | 33 | Mail forwarding | Partial | Create, edit, toggle and delete Mailcow aliases to managed mailboxes. External destinations still need dedicated safeguards. |
 | 34 | OpenDKIM control | Partial | Check local service state and manage supported Linux units. Generate a missing DKIM key through Mailcow and draft its public TXT record. Add rotation and live DNS verification. |
-| 35 | ClamAV control | Partial | Check installed version, daemon state and local site content. Add mail scanner configuration and signature update management. |
-| 36 | SpamAssassin control | Partial | Inspect and control supported SpamAssassin units. The per-mailbox score controls use Mailcow Rspamd. Add SpamAssassin-specific configuration and quarantine review. |
+| 35 | ClamAV control | Partial | Inspect local ClamAV and Mailcow container state. Stage Mailcow with ClamAV enabled. Add mail scanner configuration and signature updates. |
+| 36 | SpamAssassin control | Partial | Inspect and control supported SpamAssassin units. Manage Mailcow Rspamd thresholds and review quarantined messages. Add SpamAssassin-specific configuration. |
 | 37 | Mail filtering | Available | Preview, enable, edit or remove an ordered Mailcow Sieve postfilter. Match up to 12 header conditions and file the first match into Archive, Junk or INBOX. |
 | 38 | Mail statistics | Partial | Show quota, usage, message counts and scoped incoming, outgoing, marked, deferred and rejected counts from the last 100 Rspamd scans. Add historical delivery and bounce data. |
-| 39 | Check server in blacklists | Missing | Add opt-in checks with provider limits and result history. |
+| 39 | Check server in blacklists | Available | Check one configured IPv4 address against an authorized DNSBL. Validate control responses, enforce an hourly limit and keep 30 results. |
 | 40 | Mailing lists | Partial | Deliver a group address to up to 50 existing managed mailboxes. Add subscription, moderation, unsubscribe and bounce processing. |
 
 ## Name Server
@@ -133,7 +133,7 @@ Mailcow coverage assumes an existing installation with the necessary API permiss
 
 | # | Operator task | State | Scope and remaining work |
 | --- | --- | --- | --- |
-| 72 | Antivirus | Partial | Scan an immutable static release with a configured local clamd socket on Unix. Add scheduled scans, history, alerts and quarantine review. |
+| 72 | Antivirus | Available | Scan local static releases on demand or on a schedule through a Unix clamd socket. Inspect history and block or unblock a detected file by path and digest. Tested with a local signature on Linux x64. External alerts and signature management remain separate. |
 | 73 | Hash sum control | Available | Set a SHA-256 baseline for a local static site and report changed, added or removed files. |
 
 ## Release criteria for provider use

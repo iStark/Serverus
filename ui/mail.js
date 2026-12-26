@@ -32,7 +32,7 @@ window.serverusMail = ({
     return card(
       esc(host),
       `<div class="mx-totals">${nums(L.active, mailboxes.filter((m) => m.active).length + ' / ' + mailboxes.length)}${nums(L.mailCount, count('messages'))}${nums(L.mailUsage, size(count('used')))}</div>
-<div class="mx-actions">${tile('mx-tls', 'SMTP · IMAP', 'probe')}${tile('queue', L.mailQueue, 'queue')}${tile('mx-stats', L.mailTraffic, 'traffic')}${tile('mx-dns', 'SPF · DKIM · DMARC', 'dns')}</div>`,
+<div class="mx-actions">${tile('mx-tls', 'SMTP · IMAP', 'probe')}${tile('queue', L.mailQueue, 'queue')}${tile('mx-stats', L.mailTraffic, 'traffic')}${tile('mx-dns', 'SPF · DKIM · DMARC', 'dns')}${tile('mx-quarantine', L.mailQuarantine, 'quarantine')}${tile('mx-reputation', L.mailReputation, 'reputation')}</div>`,
     )
   }
   const select = (name, values, value) =>
@@ -106,9 +106,82 @@ ${missing.length ? `<form id="biz-m-draft"><h3>${L.mailDraft}</h3>${code('mx-mis
       `<form id="biz-m-delete" data-op="${action}" data-i="${i}">${note(L.mailRemove)}<label>${esc(addr)}<input name="confirm" required autocomplete="off"></label>${controls(L.delete)}</form>`,
     )
   }
+  let held = []
+  async function quarantine() {
+    const { entries, services } = await tool('quarantine')
+    held = entries
+    const servicesView = services
+      .map(
+        ({ name, running }) =>
+          `<div><span class="pill ${running ? 'on' : ''}">${running === null ? '?' : running ? 'OK' : '×'}</span> ${esc(name.replace('-mailcow', ''))}</div>`,
+      )
+      .join('')
+    const rows = entries
+      .map(
+        (item, index) => `<article>
+       <b>${esc(item.subject || '—')}</b>
+       <p>${esc(item.sender)} → ${esc(item.recipient)}</p><p>${item.created ? when(item.created) : ''}</p>
+       ${item.virus ? note(L.mailVirus) : ''}
+       <div class="buttons">${item.virus ? '' : btn('biz-m-review', L.mailRelease, 'send', '', index + '-release')}${btn('biz-m-review', L.delete, 'trash-2', '', index + '-delete')}</div>
+       </article>`,
+      )
+      .join('')
+    return show(
+      L.mailQuarantine,
+      `<div class="mx-pair">${servicesView}</div><div class="mx-queue">${rows || note(L.noItems)}</div>` +
+        btn('biz-m-quarantine', L.refresh, 'refresh-cw'),
+    )
+  }
+  async function reputation(check) {
+    const { address, history, next } = await tool('reputation', { check })
+    const labels = { listed: L.reputationListed, clear: L.reputationClear, unknown: L.reputationUnknown }
+    const example = {
+      address: '192.0.2.10',
+      resolver: 'dns.example.org',
+      zone: 'dnsbl.example.org',
+      codes: ['127.0.0.2'],
+    }
+    return show(
+      L.mailReputation,
+      note(L.reputationHelp) +
+        (!address
+          ? code('mx-reputation', JSON.stringify(example, null, 2))
+          : `<div class="buttons">${btn('biz-m-recheck', L.reputationNow + ' · ' + esc(address), 'refresh-cw', '', address)}</div>` +
+            (next > Date.now() / 1000 ? note(L.mailLimited + ' · ' + when(next)) : '') +
+            history
+              .map((h) =>
+                row(
+                  h.result === 'clear' ? 'circle-check' : 'circle-alert',
+                  h.address,
+                  when(h.stamp),
+                  esc(labels[h.result]),
+                ),
+              )
+              .join('')),
+    )
+  }
   async function act(op, i, target) {
     const data = model()
     switch (op) {
+      case 'install':
+        return show(
+          L.mailStack,
+          `<form id="biz-m-install"><label>FQDN<input name="host" required value="mail.example.org" maxlength="253"></label>${note(L.mailPlan)}${controls(L.create)}</form>`,
+        )
+      case 'quarantine':
+        return quarantine()
+      case 'review': {
+        const [index, command] = i.split('-')
+        const { id, recipient, revision } = held[index]
+        if (!window.confirm(target.textContent + ' · ' + recipient + ' #' + id + '?')) return
+        await tool('review', { id, revision, command })
+        return quarantine()
+      }
+      case 'reputation':
+        return reputation(false)
+      case 'recheck':
+        if (window.confirm(L.reputationNow + ' · ' + i + '?')) return reputation(true)
+        return
       case 'probe': {
         const { host, checks } = await tool('probe')
         return show(
@@ -254,6 +327,21 @@ ${missing.length ? `<form id="biz-m-draft"><h3>${L.mailDraft}</h3>${code('mx-mis
       return { user, domain, id }
     }
     switch (form.id) {
+      case 'biz-m-install': {
+        const host = fields.host.trim().toLowerCase()
+        if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,63}$/.test(host))
+          throw Error(L.badDomain)
+        const cmd = './serverus install-mail --hostname ' + host
+        return show(
+          L.mailStack,
+          note(L.mailPlan) +
+            code('mx-plan', cmd) +
+            note(L.mailApply) +
+            code('mx-apply', cmd + ' --apply') +
+            note(L.mailStaged) +
+            btn('close', L.close),
+        )
+      }
       case 'biz-m-domain':
         return dns(fields.domain)
       case 'biz-m-draft': {

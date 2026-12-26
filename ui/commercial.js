@@ -150,7 +150,9 @@ window.serverusCommercial = ({
     if (!domains.length)
       return card(
         'Mailcow',
-        note(L.mailHelp) +
+        btn('biz-m-install', L.mailStack, 'download', 'primary') +
+          btn('biz-m-reputation', L.mailReputation, 'network') +
+          note(L.mailHelp) +
           code(
             'mail-file',
             JSON.stringify({ host: 'mail.example.org', key: '…', domains: ['example.org'] }, null, 2),
@@ -198,6 +200,7 @@ window.serverusCommercial = ({
           ? btn('biz-forward', L.create, 'plus', 'primary')
           : '',
       ) +
+      btn('biz-m-install', L.mailStack, 'download') +
       note(L.mailHelp)
     )
   }
