@@ -1,4 +1,4 @@
-# Serverus Local 0.5.0
+# Serverus Local 0.6.0
 
 Run PHP, Nginx or Apache locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -62,6 +62,13 @@ curl --cacert studio.localhost.pem --resolve studio.localhost:9443:127.0.0.1 htt
 
 Refresh the address and certificate after restarting the panel. Local TLS and the editor apply to static sites only.
 
+## Install Docker on demand
+
+Run `serverus install-stack` to see the exact commands. To execute the plan, use `.\serverus.exe install-stack --apply` on Windows or `./serverus install-stack --apply` on Unix. The installer uses the host package manager. Review the commands and use the necessary OS privileges. Changes can outlive a failed installation.
+
+- Windows uses WinGet to install Docker Desktop. macOS uses the [Homebrew cask](https://formulae.brew.sh/cask/docker-desktop). Complete any prompts and start Docker Desktop separately.
+- On [Ubuntu](https://docs.docker.com/engine/install/ubuntu/) and [Debian](https://docs.docker.com/engine/install/debian/) configure the official Docker apt repository first. With administrator privileges and systemd, the installer requests Docker Engine, Compose, Buildx, curl, rclone and CA certificates, enables the engine and checks Compose. It refuses package removals. Grant the intended operator access to the engine separately.
+
 ## Start a database
 
 With Docker running locally in Linux container mode, open **Databases** as the owner. Choose MySQL 8.4, MariaDB 11.4, PostgreSQL 17 or Redis 7. Name the instance and save the connection details immediately. The panel shows the generated password once. Docker administrators can inspect the container environment. Wait for the database to finish initializing before connecting.
@@ -97,7 +104,7 @@ Disconnecting removes the connection on this computer. Revoke the code on the ta
 
 Only the owner manages accounts, grants, plans, payments, backups and infrastructure. Remove the user to revoke a permanent link. Assigning or detaching a site clears any temporary client link. Detaching a site, canceling its subscription or deleting the site removes the associated users and domain settings. Canceling keeps the local sites. A saved Compose deployment runs independently and requires separate deprovisioning.
 
-**Mark paid** records an external payment once. Serverus neither processes cards nor transfers funds. The ledger is an operational record. It does not calculate tax, issue fiscal documents or suspend service for unpaid balances.
+**Mark paid** records an external payment once. For hosted payment pages, configure Stripe below. The ledger is an operational record. It does not calculate tax, issue fiscal documents or suspend service for unpaid balances.
 
 ## Choose an edition
 
@@ -155,7 +162,7 @@ docker compose ps
 
 5. Verify the SSH host key through a trusted channel, then connect as `client` with the customer's private key. Upload the site to `/public`. For an example domain and SFTP port, run `sftp -P 2222 client@shop.example.org`. Test the HTTPS address and back up the Docker volumes separately.
 
-Re-export and reconcile changes on the deployment host. Removing a local domain or canceling a subscription leaves existing external services running. A new domain registration gets fresh volume identifiers. Local plan quotas cover SQLite sites only. Apply independent filesystem quotas, monitoring, image updates and backup policies on the Linux host before serving customers. The preview has no automated DNS provider integration or external container reconciliation.
+Re-export and reconcile changes on the deployment host. Removing a local domain or canceling a subscription leaves existing external services running. A new domain registration gets fresh volume identifiers. Local plan quotas cover SQLite sites only. Apply independent filesystem quotas, monitoring, image updates and backup policies on the Linux host before serving customers. Cloudflare A records can be applied separately. Other DNS providers and external container cleanup require manual work.
 
 ### Deploy from the Linux panel
 
@@ -192,7 +199,46 @@ Enable Proxmox in **Module store**. Install `curl` on the host. Create `proxmox.
 
 Use an HTTPS origin without a path. To trust a private CA, place its certificate in `proxmox-ca.pem` in the same profile. Keep the token out of the web directory and source control.
 
-Open **Virtual machines** to inspect QEMU guests. Start a stopped guest, shut down or reboot a running guest, or clone a template with a unique ID and name. A full clone consumes storage. The returned Proxmox task ID confirms submission. Check its result in Proxmox and refresh the inventory. This version does not assign guests to customers, delete VMs or manage LXC.
+Open **Virtual machines** to inspect QEMU guests. Start a stopped guest, shut down or reboot a running guest, or clone a template with a unique ID and name. A full clone consumes storage. The returned Proxmox task ID confirms submission. Check its result in Proxmox and refresh the inventory. Use Services below to assign new clones to customers. VM deletion, migration and LXC management remain external.
+
+## Customer services and VPS orders
+
+1. Configure Proxmox above and enable the module. Prepare a stopped QEMU template with a cloud-init drive, unique host keys at first boot, a known cloud user and suitable networking. Remove inherited passwords, secrets, customer data and custom user-data overrides. Test a clone privately.
+2. Open **Services → New offer** as owner. Supply a short name, node, template ID and one-time USD price. The panel reads CPU and memory from the template. Hiding an offer stops new orders. Existing orders retain their price.
+3. Create a named operator under **Customers**. In **Services → Ordering access**, grant that operator organization-wide access to orders, VM power controls and invoices. Site access alone does not grant these rights. Removing the operator removes the grant. Use a separate browser session for the customer link.
+4. The buyer selects a published offer, enters an Ed25519 public key and confirms the order. The API accepts a request UUID for safe retries. Each organization can have up to ten unpaid orders. A pending order without live checkout can be canceled.
+5. The owner can record a verified offline payment with **Mark paid**. This can allocate real infrastructure even if Stripe uses a test key. A verified live Stripe payment also queues provisioning. Keep the panel running. It checks work about every 15 seconds. **Refresh** in the owner order list requests an immediate provisioning check.
+6. The panel rechecks the template configuration, requests the next VM ID and tracks the full clone task. It verifies the stopped guest before setting the public key. **Ready** means that Proxmox accepted the configuration. Verify network isolation, address, host key and cloud-init login on first boot. Supply the IP and cloud username separately. Buyers can start, shut down or reboot their organization's assigned guests.
+
+If an order needs review, inspect the task and inventory in Proxmox before taking action. Ambiguous submissions are never cloned again automatically. The panel does not automatically remove resources or issue refunds on cancellation. VPS orders are separate from monthly hosting invoices.
+
+### Stripe Checkout
+
+Install curl. Keep the following optional files in the [private profile](#access-and-data), outside UI and project directories. Limit them to the operator (mode 0600 on Unix). Example `stripe.json` for testing:
+
+```json
+{"key":"sk_test_REPLACE_ME","live":false}
+```
+
+Under **Services**, open a [Stripe Checkout session](https://docs.stripe.com/api/checkout/sessions/create). Use **Check payment** or leave the panel running to poll the [session API](https://docs.stripe.com/api/checkout/sessions/retrieve). Only the provider response can confirm the payment. Serverus checks the session, mode, amount, USD currency and reference. A test payment leaves the balance outstanding. Live mode requires both `"live":true` and a matching live secret key. A live checkout locks manual settlement. If a link expires, request another. Do not change accounts while a session is open.
+
+The local preview uses polling and a loopback return URL. It has no public webhook receiver, automated refunds, disputes or tax processing. Reconcile against provider records before enabling real payments. Use staging first.
+
+### Cloudflare DNS
+
+Example `cloudflare.json` with a token scoped to DNS access for one zone:
+
+```json
+{"zone":"REPLACE_WITH_ZONE_ID","token":"REPLACE_WITH_API_TOKEN"}
+```
+
+Open **Domains & SFTP → Cloudflare DNS**. Review the previous IPv4 address and the requested one before confirming. The panel [lists records](https://developers.cloudflare.com/api/dns/records/methods/list/) again and rejects a stale preview. It can create or update a single DNS-only A record. Multiple or proxied A records require manual review. Other types and deletions remain external.
+
+## Node status and local AI
+
+Open **Server nodes** to query connected peers concurrently through the existing loopback forwards. Offline nodes remain visible. Persistent 0.6 agents with monitoring enabled can report CPU, RAM and uptime. Temporary grants only provide site and version information in this summary.
+
+Start Ollama locally with an installed local model. In **AI assistant**, enter its model name and a question. The owner-only endpoint sends the question, OS, aggregate site counts, failed schedule count and memory and CPU totals to the [local chat endpoint](https://docs.ollama.com/api/chat) on port 11434. Use a trusted local-only Ollama configuration. Avoid secrets in prompts. Responses are plain text and cannot trigger panel actions.
 
 ## Languages
 
@@ -256,4 +302,4 @@ Unset the variable to use the embedded UI. The UI source code is available under
 
 Windows x64 and Linux x64 (Ubuntu under WSL2) have had local runtime checks. Linux ARM64 and the two macOS builds are cross-compiled previews awaiting hardware tests. The binaries are unsigned and have no Apple notarization. Compare archives against [SHA256SUMS.txt](releases/SHA256SUMS.txt).
 
-This version requires a separate Docker installation for container management. Automatic Docker installation, customer VPS provisioning, GPU hosting, S3 bucket administration, managed DNS, payment processing, mounted drives and native mobile or desktop clients are planned work. Test deployment, VM actions and backup recovery on dedicated staging infrastructure before production use.
+Docker management requires a running engine. GPU hosting, S3 bucket administration, drive mounting and native clients remain planned. Test providers, deployment and recovery on staging before production.

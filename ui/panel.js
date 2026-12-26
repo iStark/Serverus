@@ -29,6 +29,8 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     billing: ['wallet', L.billingNav],
     hosting: ['globe', L.domains],
     backups: ['hard-drive', L.backups],
+    services: ['credit-card', L.servicesNav],
+    assistant: ['sparkles', L.aiNav],
     catalog: ['puzzle', L.moduleStore],
     monitor: ['activity', L.monitor],
     proxmox: ['server', 'Proxmox VE'],
@@ -79,9 +81,11 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     `<div class="snippet"><pre id="${id}">${esc(text)}</pre>${small('copy', L.copy, 'copy', id)}</div>`
   const project = (n) => overview.projects.find((p) => p.name === n)
   const canSee = (key) =>
+    (key === 'services' && (!overview.scope || overview.buyer)) ||
     ['home', 'sites', 'files', 'log'].includes(key) ||
     (!overview.scope &&
-      (key === 'settings' ||
+      (key === 'assistant' ||
+        key === 'settings' ||
         key === 'api' ||
         ['catalog', 'nodes', 'accounts', 'billing', 'hosting', 'backups'].includes(key) ||
         enabled(key === 'databases' ? 'docker' : key)))
@@ -135,6 +139,23 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     if (!res.ok) throw Error(data.error || L.failed)
     return data
   }
+  const services = window.serverusServices({
+    L,
+    locale,
+    btn,
+    icon,
+    esc,
+    show,
+    done,
+    request,
+    overview: () => overview,
+    size,
+    demo,
+    code,
+    validName,
+    notify,
+    when,
+  })
   const ops = window.serverusOps({
     L,
     $,
@@ -199,6 +220,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     overview = await request('overview')
     if (!Object.hasOwn(pages, current) || !canSee(current)) current = 'home'
     if (current === 'environments') environments = await request('environments')
+    await services.load(current)
     await ops.load(current)
     await features.load(current)
     await hosted.load(current)
@@ -428,7 +450,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     shell.innerHTML = `<aside>${logo}
     <div class="node">${icon('monitor')}<div><b>${client ? L.mini : 'Serverus ' + ops.edition()}</b><small>${client ? esc(member ? member.org + ' / ' + member.username : overview.scope) : esc({ windows: 'Windows', linux: 'Linux', macos: 'macOS' }[overview.os] || overview.os)}</small></div><span></span></div>
     <nav>${nav('home')}${canSee('monitor') ? nav('monitor') : ''}${nav('sites')}${nav('files')}${canSee('environments') ? nav('environments') : ''}${canSee('docker') ? nav('databases') + nav('docker') : ''}${canSee('nodes') ? nav('nodes') : ''}${nav('log')}
-      ${!client ? `<h4>${L.management}</h4>${nav('accounts')}${nav('billing')}${canSee('proxmox') ? nav('proxmox') : ''}${nav('hosting')}${nav('backups')}${nav('catalog')}${nav('api')}${nav('settings')}` : ''}</nav>
+      ${!client ? `<h4>${L.management}</h4>${nav('accounts')}${nav('billing')}${nav('services')}${canSee('proxmox') ? nav('proxmox') : ''}${nav('hosting')}${nav('backups')}${nav('catalog')}${nav('assistant')}${nav('api')}${nav('settings')}` : canSee('services') ? nav('services') : ''}</nav>
     <div class="aside-foot">${demo && !client && document.documentElement.hasAttribute('data-provider') ? `<a href="../provider/">${icon('network')} ${L.providerDemo}</a>` : ''}${demo ? `<a href="../">${icon('arrow-left')} ${L.backToSite}</a>` : btn('logout', L.logout, 'log-out')}<small>Serverus v${esc(overview.version)}</small></div>
     </aside>
     <div class="workspace">
@@ -448,7 +470,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         ${member ? `<div class="demo-note">${esc(member.org)} / ${esc(member.username)} · ${L[member.role]} · ${esc(member.site)}</div>` : ''}<div class="title"><h1>${title}</h1>
           ${current === 'environments' ? btn('env-new', L.newEnv, 'plus', 'primary') : current === 'home' || current === 'sites' ? (client ? (canEdit() ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : '') : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
         </div>
-        ${{ catalog: ops.catalog, monitor: ops.metrics, proxmox: ops.virtual, accounts: hosted.accounts, billing: hosted.billing, hosting: () => hosted.hosting() + ops.deploy(), backups: () => ops.schedule() + hosted.backups(), home, files: features.files, nodes: features.nodes, databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: dockerPage, api: apiPage, settings }[current]()}
+        ${{ services: services.services, assistant: services.assistant, catalog: ops.catalog, monitor: ops.metrics, proxmox: ops.virtual, accounts: hosted.accounts, billing: hosted.billing, hosting: () => hosted.hosting() + services.dns() + ops.deploy(), backups: () => ops.schedule() + hosted.backups(), home, files: features.files, nodes: () => services.nodes() + features.nodes(), databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: () => dockerPage() + services.setup(), api: apiPage, settings }[current]()}
       </main>
     </div><button class="shade" data-action="menu" aria-label="${L.closeMenu}"></button>`
     if (current === 'api' && enabled('mcp')) config()
@@ -555,6 +577,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     submit.disabled = true
     submit.textContent = L.wait
     try {
+      if (form.id.startsWith('svc-')) return await services.submit(form)
       if (form.id.startsWith('op-')) return await ops.submit(form)
       if (form.id.startsWith('hc-')) return await hosted.submit(form)
       if (form.id.startsWith('fx-')) return await features.submit(form)
@@ -609,6 +632,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     }
   })
   async function act(a, n) {
+    if (a.startsWith('svc-')) return services.act(a, n)
     if (a.startsWith('op-')) return ops.act(a, n)
     if (a.startsWith('hc-')) return hosted.act(a, n)
     if (a.startsWith('fx-')) return features.act(a, n)

@@ -1762,3 +1762,121 @@ nav button,
     padding-top: 8px;
   }
 }
+
+.sv-head,
+.sv-head h2,
+.sv-card h2,
+.sv-chat h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sv-head {
+  justify-content: space-between;
+  margin: 0 0 16px;
+  flex-wrap: wrap;
+}
+.sv-head > div {
+  flex: 1;
+  min-width: min(100%, 260px);
+}
+.sv-head p {
+  margin: 6px 0 0;
+  line-height: 1.55;
+}
+.sv-head h2 .icon,
+.sv-card h2 .icon {
+  color: var(--green);
+}
+.sv-offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.sv-offer {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.sv-offer .box-title {
+  margin: 0 0 6px;
+  width: 100%;
+}
+.sv-offer .btn {
+  width: 100%;
+  margin-top: auto;
+}
+.sv-offer h2 {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.sv-offer strong {
+  font-size: 27px;
+  font-weight: 600;
+  letter-spacing: -0.7px;
+}
+.sv-offer small,
+.sv-offer .muted {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+.sv-card {
+  margin-bottom: 18px;
+}
+.sv-chat {
+  padding: 28px;
+  max-width: 840px;
+}
+.sv-chat .sv-head {
+  align-items: flex-start;
+}
+.sv-chat form {
+  display: grid;
+  gap: 18px;
+}
+.sv-chat input,
+.sv-chat textarea {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  resize: vertical;
+}
+.sv-chat button {
+  justify-self: start;
+}
+.sv-answer {
+  margin-top: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--soft);
+  border-radius: 16px;
+  padding: 20px;
+  line-height: 1.6;
+}
+@media (max-width: 1180px) {
+  .sv-card .host-row .tools {
+    max-width: 310px;
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 780px) {
+  .sv-card .host-row {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .sv-card .host-row .tools {
+    max-width: 100%;
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .sv-offer,
+  .sv-chat {
+    padding: 18px;
+  }
+}

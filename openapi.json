@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.5.0",
-    "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session."
+    "version": "0.6.0",
+    "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders."
   },
   "servers": [
     {
@@ -112,6 +112,9 @@
                       ],
                       "additionalProperties": false,
                       "nullable": true
+                    },
+                    "buyer": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -120,7 +123,8 @@
                     "scope",
                     "os",
                     "version",
-                    "modules"
+                    "modules",
+                    "buyer"
                   ]
                 }
               }
@@ -3077,6 +3081,873 @@
           }
         }
       }
+    },
+    "/fleet": {
+      "get": {
+        "operationId": "fleet",
+        "summary": "Inspect connected nodes",
+        "description": "Owner only. Parallel checks follow existing SSH forwards. An unreachable peer returns online=false. Only persistent agents with monitoring enabled can report metrics.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "nodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "online": {
+                            "type": "boolean"
+                          },
+                          "version": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "sites": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "metrics": {
+                            "type": "object",
+                            "properties": {
+                              "cpu": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "memory": {
+                                "type": "integer"
+                              },
+                              "used": {
+                                "type": "integer"
+                              },
+                              "uptime": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "cpu",
+                              "memory",
+                              "used",
+                              "uptime"
+                            ],
+                            "additionalProperties": false,
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "online",
+                          "version",
+                          "sites",
+                          "metrics"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "nodes"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/cloudflare": {
+      "post": {
+        "operationId": "cloudflare",
+        "summary": "Review or apply an A record",
+        "description": "Owner only. Omit digest for a preview. Provide the returned digest to create or update one DNS-only record. A stale review, multiple addresses and proxied records fail closed.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "site": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "site"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "domain": {
+                      "type": "string"
+                    },
+                    "address": {
+                      "type": "string"
+                    },
+                    "previous": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "digest": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "applied": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "domain",
+                    "address",
+                    "previous",
+                    "digest",
+                    "applied"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/assistant": {
+      "post": {
+        "operationId": "assistant",
+        "summary": "Ask the local Ollama model",
+        "description": "Owner only. The question and aggregate host statistics are sent to the loopback Ollama API. The answer is plain text.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "question": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "model",
+                  "question"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "answer": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "answer"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/commerce": {
+      "get": {
+        "operationId": "commerce",
+        "summary": "List offers, orders and invoices",
+        "description": "Owners can see all organizations and eligible operators. Authorized buyers can only see published offers, their organization’s records and its checkout statuses.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stripe": {
+                      "type": "boolean"
+                    },
+                    "proxmox": {
+                      "type": "boolean"
+                    },
+                    "offers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "node": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "template": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "enabled": {
+                            "type": "integer",
+                            "enum": [
+                              0,
+                              1
+                            ]
+                          },
+                          "cents": {
+                            "type": "integer"
+                          },
+                          "cores": {
+                            "type": "integer"
+                          },
+                          "memory": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "node",
+                          "template",
+                          "enabled",
+                          "cents",
+                          "cores",
+                          "memory"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "orders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "org": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "offer": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "cents": {
+                            "type": "integer"
+                          },
+                          "created": {
+                            "type": "integer"
+                          },
+                          "paid": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "queued",
+                              "submitting",
+                              "provisioning",
+                              "ready",
+                              "review",
+                              "canceled"
+                            ]
+                          },
+                          "vmid": {
+                            "type": "integer",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "org",
+                          "name",
+                          "offer",
+                          "cents",
+                          "created",
+                          "paid",
+                          "state",
+                          "vmid"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "invoices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "org": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "period": {
+                            "type": "string"
+                          },
+                          "cents": {
+                            "type": "integer"
+                          },
+                          "paid": {
+                            "type": "integer",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "org",
+                          "period",
+                          "cents",
+                          "paid"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "username": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "org": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "granted": {
+                            "type": "integer",
+                            "enum": [
+                              0,
+                              1
+                            ]
+                          }
+                        },
+                        "required": [
+                          "username",
+                          "org",
+                          "granted"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "checkouts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "invoice",
+                              "order"
+                            ]
+                          },
+                          "id": {
+                            "type": "integer"
+                          },
+                          "live": {
+                            "type": "integer",
+                            "enum": [
+                              0,
+                              1
+                            ]
+                          },
+                          "tested": {
+                            "type": "integer",
+                            "enum": [
+                              0,
+                              1
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id",
+                          "live",
+                          "tested"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "stripe",
+                    "proxmox",
+                    "offers",
+                    "orders",
+                    "invoices",
+                    "users",
+                    "checkouts"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "changeCommerce",
+        "summary": "Manage buyer access, VPS offers and orders",
+        "description": "Owner only except order (authorized buyer) and power (buyer in the same organization or owner). Order requires a unique UUID and a public Ed25519 key. Reuse the UUID only to retry the same request. Paid records an offline payment and queues provisioning. Sync checks pending provisions. Cancel is also available to buyers in the same organization for pending orders without live checkout. An offer references a cloud-init template. Memory is measured in bytes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "grant"
+                        ]
+                      },
+                      "username": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "username",
+                      "enabled"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "offer"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "node": {
+                        "type": "string"
+                      },
+                      "template": {
+                        "type": "integer"
+                      },
+                      "cents": {
+                        "type": "integer",
+                        "minimum": 50,
+                        "maximum": 99999999
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name",
+                      "node",
+                      "template",
+                      "cents"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "toggle"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name",
+                      "enabled"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "order"
+                        ]
+                      },
+                      "offer": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "key": {
+                        "type": "string",
+                        "description": "OpenSSH Ed25519 public key without comments."
+                      },
+                      "request": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "offer",
+                      "key",
+                      "request"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "paid"
+                        ]
+                      },
+                      "id": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "power"
+                        ]
+                      },
+                      "id": {
+                        "type": "integer"
+                      },
+                      "command": {
+                        "type": "string",
+                        "enum": [
+                          "start",
+                          "shutdown",
+                          "reboot"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id",
+                      "command"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "sync"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "cancel"
+                        ]
+                      },
+                      "id": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Success"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "task": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "task"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/payments": {
+      "post": {
+        "operationId": "payments",
+        "summary": "Create or verify a Stripe Checkout session",
+        "description": "Owner or authorized buyer. Serverus loads the amount from the order or invoice. An open session supplies a Stripe-hosted URL. Test payments never settle the bill. A verified live payment settles it and queues VPS provisioning for an order.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "checkout",
+                      "check"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "invoice",
+                      "order"
+                    ]
+                  },
+                  "id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "action",
+                  "kind",
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "paid",
+                        "tested",
+                        "pending",
+                        "expired"
+                      ]
+                    },
+                    "live": {
+                      "type": "boolean"
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "live"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3260,6 +4131,32 @@
               ],
               "additionalProperties": false
             }
+          },
+          "metrics": {
+            "type": "object",
+            "properties": {
+              "cpu": {
+                "type": "number",
+                "nullable": true
+              },
+              "memory": {
+                "type": "integer"
+              },
+              "used": {
+                "type": "integer"
+              },
+              "uptime": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "cpu",
+              "memory",
+              "used",
+              "uptime"
+            ],
+            "additionalProperties": false,
+            "nullable": true
           }
         },
         "required": [

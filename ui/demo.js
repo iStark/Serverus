@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.5.0',
+    version: '0.6.0',
     scope: null,
     containers: [
       {
@@ -42,7 +42,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.5.0'
+  db.version = '0.6.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -50,6 +50,105 @@ function simulate(path, body) {
   for (const key of ['monitor', 'proxmox', 'deploy', 'snapshots']) db.modules[key] ??= true
   if (['metrics', 'proxmox', 'archives', 'editions', 'deploy'].includes(area) && scope)
     throw Error(L.ownerOnly)
+  if (area === 'assistant') return { answer: L.demoNote + ' ' + L.aiNote }
+  if (area === 'fleet') {
+    const { peers } = simulate('nodes')
+    return {
+      nodes: peers.map((p) => ({
+        name: p.name,
+        online: true,
+        version: db.version,
+        sites: p.sites.length,
+        metrics: { cpu: 34, memory: 8 * 2 ** 30, used: 3 * 2 ** 30 },
+      })),
+    }
+  }
+  if (area === 'cloudflare') {
+    const d = db.domains?.find((d) => d.site === body.site) || {
+      domain: 'studio.example.org',
+      address: '192.0.2.1',
+    }
+    const previous = db.dns?.[body.site] || '192.0.2.44'
+    if (body.digest) {
+      db.dns ??= {}
+      db.dns[body.site] = d.address
+      save()
+    }
+    return { domain: d.domain, address: d.address, digest: 'demo', previous }
+  }
+  if (area === 'payments') return { status: 'tested', live: false }
+  if (area === 'commerce') {
+    const now = Math.floor(Date.now() / 1000)
+    const s = (db.services ??= {
+      offers: ['Nano', 'Start', 'Pro'].map((name, i) => ({
+        name: name.toLowerCase(),
+        node: 'edge-01',
+        template: 900 + i,
+        cores: 2 ** i,
+        memory: 2 ** (30 + i),
+        cents: [500, 1200, 2400][i],
+        enabled: 1,
+      })),
+      orders: [
+        {
+          id: 1,
+          org: 'north-studio',
+          offer: 'start',
+          cents: 1200,
+          state: 'ready',
+          created: now - 7200,
+          paid: now - 7100,
+          name: 'studio-app',
+          vmid: 101,
+        },
+        {
+          id: 2,
+          org: 'green-labs',
+          offer: 'pro',
+          cents: 2400,
+          state: 'pending',
+          created: now - 500,
+          name: 'green-shop',
+        },
+      ],
+    })
+    const row = s.orders.find((r) => r.id === body?.id)
+    const action = body?.action
+    if (action === 'grant') db.buyerAllowed = body.enabled
+    if (action === 'toggle') s.offers.find((o) => o.name === body.name).enabled = Number(body.enabled)
+    if (action === 'offer') {
+      if (s.offers.some((o) => o.name === body.name)) throw Error(L.orderError)
+      s.offers.push({ ...body, cores: 2, memory: 4 * 2 ** 30, enabled: 1 })
+    }
+    if (action === 'order') {
+      const id = s.orders.length + 1,
+        o = s.offers.find((o) => o.name === body.offer)
+      s.orders.unshift({
+        id,
+        org: 'green-labs',
+        offer: o.name,
+        cents: o.cents,
+        state: 'pending',
+        created: now,
+        name: 'sv-demo-' + id,
+      })
+    }
+    if (action === 'cancel') row.state = 'canceled'
+    if (action === 'paid') Object.assign(row, { paid: now, state: 'ready', vmid: 200 + row.id })
+    save()
+    const invoices = db.accounts?.invoices || [
+      { id: 2, period: new Date().toISOString().slice(0, 7), org: 'green-labs', cents: 900 },
+    ]
+    return {
+      orders: s.orders.filter((r) => !scope || r.org === 'green-labs'),
+      offers: s.offers.filter((o) => !scope || o.enabled),
+      users: scope ? [] : [{ org: 'green-labs', username: 'alex', granted: db.buyerAllowed !== false }],
+      invoices: invoices.filter((b) => !scope || b.org === 'green-labs'),
+      checkouts: [],
+      stripe: true,
+      proxmox: db.modules.proxmox,
+    }
+  }
   if (area === 'metrics') {
     const point = (time) => {
       const i = time / 2
@@ -338,7 +437,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.5.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.6.0', os: 'Linux' }
   }
 
   if (area === 'environments') {
@@ -374,6 +473,7 @@ function simulate(path, body) {
   if (area === 'overview') {
     save()
     if (scope && db.modules.sharing && db.projects.some((p) => p.name === scope)) {
+      db.buyer = db.buyerAllowed !== false
       db.scope = scope
       db.modules = null
       db.projects = db.projects.filter((p) => p.name === scope)
