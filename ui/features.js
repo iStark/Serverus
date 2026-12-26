@@ -140,7 +140,7 @@ window.serverusFeatures = ({
       }
       <section class="box article"><h2>${L.nodeAccess}</h2><p>${L.grantHelp}</p>
       <div class="buttons">${btn('fx-grant', L.issueCode, 'key-round')}${linked ? btn('fx-revoke', L.revoke, 'lock-keyhole', 'danger') : ''}</div></section>
-        <section class="box article"><h2>${L.agentLink}</h2><p>${L.agentHint}</p>
+        <section class="box article"><h2>${L.agentLink}</h2><p>${L.agentInstall}</p>${code('install-agent', './serverus install-agent')}<p>${L.agentHint}</p>
         <div class="buttons">${btn('fx-enroll', L.issueCode, 'key-round')}${agent ? btn('fx-retire', L.revoke, 'lock-keyhole', 'danger') : ''}</div></section>`
   }
 

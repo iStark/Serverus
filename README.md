@@ -1,4 +1,4 @@
-# Serverus Local 0.4.0
+# Serverus Local 0.5.0
 
 Run PHP, Nginx or Apache locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -99,11 +99,44 @@ Only the owner manages accounts, grants, plans, payments, backups and infrastruc
 
 **Mark paid** records an external payment once. Serverus neither processes cards nor transfers funds. The ledger is an operational record. It does not calculate tax, issue fiscal documents or suspend service for unpaid balances.
 
+## Choose an edition
+
+Open **Module store** in an owner session. Select individual modules or review the changes for a preset before confirming. The executable includes all eight modules. Changing presets keeps the profile and uses the same binary. There is no checkout or license activation in this preview.
+
+| Preset | Dev servers | Client access | Linux deployment | Proxmox |
+| --- | --- | --- | --- | --- |
+| Local | On | Off | Off | Off |
+| Server | Off | On | On | Off |
+| Provider | Off | On | On | On |
+
+All three enable Docker management, MCP, monitoring and scheduled backups. A new profile starts with both development servers and client access enabled, with Linux deployment and Proxmox disabled. Switching off development servers stops managed processes. Switching off client access revokes temporary links and suspends named accounts. Switching off a management module leaves deployed services and VMs running.
+
+Open **Monitoring** to see CPU usage, RAM, network rates, disk space and uptime for the computer running this panel. CPU and network rates need two samples. Updates arrive every two seconds, with a disk refresh approximately every 15 seconds. The chart shows recent activity while the page is open.
+
 ## Back up and recover a site
 
 Open **Backups → Download backup** and store the JSON file privately on a separate device. It contains the current static release, including binary assets. Use **Restore** to publish a new version under the same name or recover a deleted site. Changes made after opening the page block the restore until you refresh. Review the backup source before importing. The SHA-256 digest detects damage but cannot prove who made the file.
 
 These backups exclude account settings, earlier versions, PHP workspaces, database containers, SFTP volumes and credentials. Stop Serverus and back up the entire profile separately for disaster recovery. Protect the profile like a password store.
+
+### Schedule local and S3 copies
+
+In **Backups**, select a static site and choose **Back up now** or set a daily UTC hour. Keep the bucket field empty for local storage only. Leave Serverus running for scheduled jobs. On restart it catches up once per overdue rule. **Stop schedule** removes the rule. Disabling scheduled backups in the module store preserves the rules and pauses execution.
+
+The profile keeps the seven latest runs per site in `backups/`, including manual runs from this section. S3 retention is independent. Configure the bucket lifecycle separately. The panel only lists retained runs. A failed transfer can leave a valid local copy. Check the history and retry an upload by starting another run.
+
+For a second copy, install `rclone` on the service user's PATH. Create a private `rclone.conf` in the [Serverus profile](#access-and-data) with an [S3 remote](https://rclone.org/s3/) named `serverus`. For example, use the following template with settings from your provider.
+
+```ini
+[serverus]
+type = s3
+provider = Other
+endpoint = https://storage.example.org
+access_key_id = REPLACE_WITH_ACCESS_KEY
+secret_access_key = REPLACE_WITH_SECRET
+```
+
+Restrict the file to the service account (mode 0600 on Unix). Use a noninteractive configuration and grant access only to the intended bucket and prefix. Enter the bucket name in the panel. Each upload gets a unique key under `serverus/<instance>/<site>/`. Download a local or S3 copy from history to check its recorded digest, then use **Restore** to publish it. Keep independent copies of the profile and recovery credentials.
 
 ## Export shared hosting for Linux
 
@@ -124,13 +157,42 @@ docker compose ps
 
 Re-export and reconcile changes on the deployment host. Removing a local domain or canceling a subscription leaves existing external services running. A new domain registration gets fresh volume identifiers. Local plan quotas cover SQLite sites only. Apply independent filesystem quotas, monitoring, image updates and backup policies on the Linux host before serving customers. The preview has no automated DNS provider integration or external container reconciliation.
 
+### Deploy from the Linux panel
+
+On the target Linux host, enable **Docker** and Linux deployment under **Module store**. Complete steps 1 and 2 above. Make sure the service account can access the intended local Docker engine and a recent Compose plugin. In the owner's panel open **Domains & SFTP → Review deployment**. Review all domains, port bindings, images, DNS records and the Compose project name. **Deploy on Linux** validates and applies that configuration for the whole profile. Changes to the reviewed configuration require a fresh review.
+
+The panel runs Compose with a startup wait. Verify DNS, certificates, SSH host keys and the external site separately. A failed run can leave running resources. Inspect them using `docker compose -p <project> ps` with the displayed name. Old services and volumes are never automatically pruned. The managed project is separate from a manual export. Plan data migration and resolve port conflicts before switching. The node bridge does not grant deployment rights. Windows and macOS can preview the configuration and export it for Linux.
+
 ## Run a persistent node
+
+On a Linux host with a running systemd user session, extract the matching archive and run this command as the intended user.
+
+```sh
+./serverus install-agent
+```
+
+Use `./serverus install-agent --dry-run` to print the target paths without writing files. Installation copies the binary and unit, enables the service and checks that it is active. It refuses to overwrite different files. For an upgrade, stop the service and review and replace the installed files yourself. To stop and disable automatic startup, run `systemctl --user disable --now serverus-agent.service`. This leaves the profile intact.
 
 Run `serverus agent` under the intended user account. This starts the same loopback service without opening a browser or printing the private owner link. Use `serverus login` from a second terminal under the same profile to retrieve it. On Linux the archive includes an optional systemd user unit. Install it under the intended user with the executable in `~/.local/bin` and the unit in `~/.config/systemd/user`. The unit uses `~/.local/share/Serverus` and port 8787. Run `systemctl --user daemon-reload` followed by `systemctl --user enable --now serverus-agent.service`. This starts the service with that user's systemd session.
 
 Use **Server nodes → Persistent agent** on the target to issue a long-lived key. Connect using the SSH forward described above. The same static-site permissions apply. Both panels remember this enrollment across restarts. The controlling profile stores the outbound key in SQLite. The target stores a digest. Protect the local forwarding port and verify its destination before reconnecting. SSH setup and reconnection are managed separately.
 
 Revoke persistent access on the target or issue a replacement key. Disconnect the stale entry on the controller. Temporary codes and persistent keys are independent. Never expose the owner panel on a public network.
+
+## Connect Proxmox VE
+
+Enable Proxmox in **Module store**. Install `curl` on the host. Create `proxmox.json` in the [Serverus profile](#access-and-data) with access limited to the service account (mode 0600 on Unix). Use a dedicated API token with only the required permissions.
+
+```json
+{
+  "origin": "https://pve.example.org:8006",
+  "token": "user@pve!serverus=REPLACE_WITH_TOKEN_SECRET"
+}
+```
+
+Use an HTTPS origin without a path. To trust a private CA, place its certificate in `proxmox-ca.pem` in the same profile. Keep the token out of the web directory and source control.
+
+Open **Virtual machines** to inspect QEMU guests. Start a stopped guest, shut down or reboot a running guest, or clone a template with a unique ID and name. A full clone consumes storage. The returned Proxmox task ID confirms submission. Check its result in Proxmox and refresh the inventory. This version does not assign guests to customers, delete VMs or manage LXC.
 
 ## Languages
 
@@ -143,7 +205,7 @@ Set `SERVERUS_LANG` before starting the process to change the language of Server
 - Create a static site in the HTML editor or upload a ready-to-serve directory. Include `index.html` at the root. Each version can hold up to 1,000 files and 16 MiB before Base64 encoding. Folder uploads skip dotfiles, `node_modules` and `target`. The CLI rejects symbolic links.
 - Switch between two versions. Each deployment atomically replaces the whole site. Keep separate backups. The event log shows the last 50 site events.
 - Use light or dark mode. The local panel is accessible on the computer running Serverus. Other devices cannot connect over the network.
-- Enable or disable dev servers, Docker, client access and MCP in Settings. All four start enabled. Disabling dev servers stops managed processes. Turning off client access revokes temporary links and suspends named users until access is enabled again. Containers keep running if you disable Docker management or close Serverus.
+- Manage eight included modules in the [module store](#choose-an-edition). Container management and remote integrations require their respective tools.
 - With a local Docker Engine running Linux containers, launch `nginx:stable-alpine` or `httpd:2.4-alpine`. Docker downloads missing images on demand. Each template serves the image's own default page on a local port with limits of 1 CPU, 256 MiB RAM and 128 processes. Your uploaded sites are stored separately. Serverus manages only its own labeled containers.
 - Use the [REST API](openapi.json) at `http://127.0.0.1:8787/api/v1`. Use `Authorization: Bearer <session>` for panel requests. The `/bridge` endpoint accepts only a node code. Use the optional `X-Serverus-Lang` header to select a language for application errors.
 
@@ -194,4 +256,4 @@ Unset the variable to use the embedded UI. The UI source code is available under
 
 Windows x64 and Linux x64 (Ubuntu under WSL2) have had local runtime checks. Linux ARM64 and the two macOS builds are cross-compiled previews awaiting hardware tests. The binaries are unsigned and have no Apple notarization. Compare archives against [SHA256SUMS.txt](releases/SHA256SUMS.txt).
 
-This version requires a separate Docker installation for container management. Automatic Docker installation, VPS, GPU, S3, managed DNS, payment processing, mounted drives and native mobile or desktop clients are planned work. Validate the Linux hosting export in a staging environment before any public deployment.
+This version requires a separate Docker installation for container management. Automatic Docker installation, customer VPS provisioning, GPU hosting, S3 bucket administration, managed DNS, payment processing, mounted drives and native mobile or desktop clients are planned work. Test deployment, VM actions and backup recovery on dedicated staging infrastructure before production use.

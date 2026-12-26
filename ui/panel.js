@@ -29,6 +29,9 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     billing: ['wallet', L.billingNav],
     hosting: ['globe', L.domains],
     backups: ['hard-drive', L.backups],
+    catalog: ['puzzle', L.moduleStore],
+    monitor: ['activity', L.monitor],
+    proxmox: ['server', 'Proxmox VE'],
     nodes: ['network', L.nodesNav],
     environments: ['terminal', L.environments],
     docker: ['container', 'Docker'],
@@ -80,7 +83,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     (!overview.scope &&
       (key === 'settings' ||
         key === 'api' ||
-        ['nodes', 'accounts', 'billing', 'hosting', 'backups'].includes(key) ||
+        ['catalog', 'nodes', 'accounts', 'billing', 'hosting', 'backups'].includes(key) ||
         enabled(key === 'databases' ? 'docker' : key)))
   document.documentElement.dataset.theme = localStorage.getItem('serverus-theme') || 'light'
 
@@ -132,6 +135,26 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     if (!res.ok) throw Error(data.error || L.failed)
     return data
   }
+  const ops = window.serverusOps({
+    L,
+    $,
+    locale,
+    btn,
+    small,
+    icon,
+    esc,
+    show,
+    done,
+    request,
+    overview: () => overview,
+    size,
+    demo,
+    code,
+    validName,
+    notify,
+    enabled,
+    when,
+  })
   const hosted = window.serverusHosting({
     L,
     locale,
@@ -176,6 +199,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     overview = await request('overview')
     if (!Object.hasOwn(pages, current) || !canSee(current)) current = 'home'
     if (current === 'environments') environments = await request('environments')
+    await ops.load(current)
     await features.load(current)
     await hosted.load(current)
     if (current === 'docker' || current === 'databases') {
@@ -380,7 +404,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   }
   function settings() {
     return `<div class="box article"><h2>${L.modules}</h2>
-    <p>${L.moduleHelp}</p>
+    <p>${L.moduleHelp}</p>${btn('go', L.moduleStore, 'puzzle', 'primary', 'catalog')}
     ${[
       ['environments', L.environments, L.envSwitch],
       ['docker', 'Docker', L.dockerSwitch],
@@ -392,7 +416,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
           `<label class="check"><input type="checkbox" data-pref="${k}" ${enabled(k) ? 'checked' : ''}><span>${title}<small>${note}</small></span></label>`,
       )
       .join('')}</div>
-    <div class="box article"><h2>Serverus Local ${esc(overview.version)}</h2><p>${demo ? L.demoInfo : L.localInfo}</p>
+    <div class="box article"><h2>Serverus ${ops.edition()} ${esc(overview.version)}</h2><p>${demo ? L.demoInfo : L.localInfo}</p>
     ${demo ? btn('reset', L.resetDemo, 'rotate-ccw') : btn('logout', L.signOutPanel, 'log-out')}</div>`
   }
   function render() {
@@ -402,9 +426,9 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     const title = client && current === 'home' ? L.myHosting : pages[current][1]
     document.title = title + ' — Serverus' + (demo ? ' · ' + L.demo : '')
     shell.innerHTML = `<aside>${logo}
-    <div class="node">${icon('monitor')}<div><b>${client ? L.mini : 'Serverus Local'}</b><small>${client ? esc(member ? member.org + ' / ' + member.username : overview.scope) : esc({ windows: 'Windows', linux: 'Linux', macos: 'macOS' }[overview.os] || overview.os)}</small></div><span></span></div>
-    <nav>${nav('home')}${nav('sites')}${nav('files')}${canSee('environments') ? nav('environments') : ''}${canSee('docker') ? nav('databases') + nav('docker') : ''}${canSee('nodes') ? nav('nodes') : ''}${nav('log')}
-      ${!client ? `<h4>${L.management}</h4>${nav('accounts')}${nav('billing')}${nav('hosting')}${nav('backups')}${nav('api')}${nav('settings')}` : ''}</nav>
+    <div class="node">${icon('monitor')}<div><b>${client ? L.mini : 'Serverus ' + ops.edition()}</b><small>${client ? esc(member ? member.org + ' / ' + member.username : overview.scope) : esc({ windows: 'Windows', linux: 'Linux', macos: 'macOS' }[overview.os] || overview.os)}</small></div><span></span></div>
+    <nav>${nav('home')}${canSee('monitor') ? nav('monitor') : ''}${nav('sites')}${nav('files')}${canSee('environments') ? nav('environments') : ''}${canSee('docker') ? nav('databases') + nav('docker') : ''}${canSee('nodes') ? nav('nodes') : ''}${nav('log')}
+      ${!client ? `<h4>${L.management}</h4>${nav('accounts')}${nav('billing')}${canSee('proxmox') ? nav('proxmox') : ''}${nav('hosting')}${nav('backups')}${nav('catalog')}${nav('api')}${nav('settings')}` : ''}</nav>
     <div class="aside-foot">${demo && !client && document.documentElement.hasAttribute('data-provider') ? `<a href="../provider/">${icon('network')} ${L.providerDemo}</a>` : ''}${demo ? `<a href="../">${icon('arrow-left')} ${L.backToSite}</a>` : btn('logout', L.logout, 'log-out')}<small>Serverus v${esc(overview.version)}</small></div>
     </aside>
     <div class="workspace">
@@ -424,7 +448,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         ${member ? `<div class="demo-note">${esc(member.org)} / ${esc(member.username)} · ${L[member.role]} · ${esc(member.site)}</div>` : ''}<div class="title"><h1>${title}</h1>
           ${current === 'environments' ? btn('env-new', L.newEnv, 'plus', 'primary') : current === 'home' || current === 'sites' ? (client ? (canEdit() ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : '') : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
         </div>
-        ${{ accounts: hosted.accounts, billing: hosted.billing, hosting: hosted.hosting, backups: hosted.backups, home, files: features.files, nodes: features.nodes, databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: dockerPage, api: apiPage, settings }[current]()}
+        ${{ catalog: ops.catalog, monitor: ops.metrics, proxmox: ops.virtual, accounts: hosted.accounts, billing: hosted.billing, hosting: () => hosted.hosting() + ops.deploy(), backups: () => ops.schedule() + hosted.backups(), home, files: features.files, nodes: features.nodes, databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: dockerPage, api: apiPage, settings }[current]()}
       </main>
     </div><button class="shade" data-action="menu" aria-label="${L.closeMenu}"></button>`
     if (current === 'api' && enabled('mcp')) config()
@@ -531,6 +555,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     submit.disabled = true
     submit.textContent = L.wait
     try {
+      if (form.id.startsWith('op-')) return await ops.submit(form)
       if (form.id.startsWith('hc-')) return await hosted.submit(form)
       if (form.id.startsWith('fx-')) return await features.submit(form)
       if (form.id === 'site-form') {
@@ -584,6 +609,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     }
   })
   async function act(a, n) {
+    if (a.startsWith('op-')) return ops.act(a, n)
     if (a.startsWith('hc-')) return hosted.act(a, n)
     if (a.startsWith('fx-')) return features.act(a, n)
     if (a === 'file-open') {

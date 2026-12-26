@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session."
   },
   "servers": [
@@ -64,6 +64,18 @@
                           "type": "boolean"
                         },
                         "environments": {
+                          "type": "boolean"
+                        },
+                        "monitor": {
+                          "type": "boolean"
+                        },
+                        "snapshots": {
+                          "type": "boolean"
+                        },
+                        "deploy": {
+                          "type": "boolean"
+                        },
+                        "proxmox": {
                           "type": "boolean"
                         }
                       }
@@ -488,7 +500,7 @@
       "put": {
         "operationId": "setModule",
         "summary": "Enable or disable a module (owner only)",
-        "description": "Disabling sharing revokes all active client links. Running containers stay active when you disable Docker management. Disabling environments stops the development servers managed by this panel.",
+        "description": "Disabling sharing revokes all active client links. Running containers stay active when you disable Docker management. Disabling environments stops the development servers managed by this panel. Disabling snapshots pauses the scheduler and keeps its rules. Disabling deployment or Proxmox leaves running services and VMs intact.",
         "parameters": [
           {
             "name": "name",
@@ -500,7 +512,11 @@
                 "sharing",
                 "docker",
                 "mcp",
-                "environments"
+                "environments",
+                "monitor",
+                "snapshots",
+                "deploy",
+                "proxmox"
               ]
             }
           }
@@ -2232,6 +2248,810 @@
                       "required": [
                         "compose",
                         "dns"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/editions/{name}": {
+      "put": {
+        "operationId": "applyEdition",
+        "summary": "Apply a module preset",
+        "description": "Owner only. Local turns on development environments and disables sharing, deployment and Proxmox. Server and Provider stop managed development servers and enable sharing and deployment. Provider also enables Proxmox. Each preset enables Docker, MCP, monitoring and scheduled backups.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "local",
+                "server",
+                "provider"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "readMetrics",
+        "summary": "Read the latest machine metrics",
+        "description": "Owner only. Requires monitor. The response is null before the first sample. Times are seconds, CPU is a percentage, capacities are bytes and network rates are bytes per second. Rates and CPU are null until a second sample is available.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "time": {
+                      "type": "integer"
+                    },
+                    "uptime": {
+                      "type": "integer"
+                    },
+                    "cores": {
+                      "type": "integer"
+                    },
+                    "cpu": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "used": {
+                      "type": "integer"
+                    },
+                    "memory": {
+                      "type": "integer"
+                    },
+                    "disks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "mount": {
+                            "type": "string"
+                          },
+                          "total": {
+                            "type": "integer"
+                          },
+                          "free": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "mount",
+                          "total",
+                          "free"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "rx": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "tx": {
+                      "type": "integer",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "time",
+                    "uptime",
+                    "cores",
+                    "cpu",
+                    "used",
+                    "memory",
+                    "disks",
+                    "rx",
+                    "tx"
+                  ],
+                  "additionalProperties": false,
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/deploy": {
+      "get": {
+        "operationId": "previewDeployment",
+        "summary": "Review the shared hosting deployment",
+        "description": "Owner only. Requires deploy and a configured domain. Review the project name, DNS records and complete Compose document before sending its digest.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "project": {
+                      "type": "string"
+                    },
+                    "linux": {
+                      "type": "boolean"
+                    },
+                    "digest": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "dns": {
+                      "type": "string"
+                    },
+                    "compose": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "last": {
+                      "type": "object",
+                      "properties": {
+                        "digest": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "started": {
+                          "type": "integer"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "starting",
+                            "ready",
+                            "failed",
+                            "interrupted"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "digest",
+                        "started",
+                        "state"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "project",
+                    "linux",
+                    "digest",
+                    "dns",
+                    "compose",
+                    "last"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "applyDeployment",
+        "summary": "Apply the reviewed Compose document",
+        "description": "Owner only. Requires deploy and docker on the local Linux host. The server regenerates the document, rejects a changed digest and runs Docker Compose with a health wait.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "digest"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/proxmox": {
+      "get": {
+        "operationId": "listProxmox",
+        "summary": "List QEMU virtual machines and templates",
+        "description": "Owner only. Requires proxmox. Credentials and a custom CA are configured on the host. Memory is measured in bytes.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "vms": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "node": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9-]{1,63}$"
+                          },
+                          "vmid": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "template": {
+                            "type": "boolean"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "cores": {
+                            "type": "integer"
+                          },
+                          "memory": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "node",
+                          "vmid",
+                          "name",
+                          "template",
+                          "status",
+                          "cores",
+                          "memory"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "configured",
+                    "vms"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "submitProxmox",
+        "summary": "Submit a power action or full template clone",
+        "description": "Owner only. Requires proxmox. Refresh inventory to see changes. A task identifier indicates submission only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "start",
+                          "shutdown",
+                          "reboot"
+                        ]
+                      },
+                      "node": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9-]{1,63}$"
+                      },
+                      "vmid": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "node",
+                      "vmid"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "clone"
+                        ]
+                      },
+                      "node": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9-]{1,63}$"
+                      },
+                      "vmid": {
+                        "type": "integer"
+                      },
+                      "newid": {
+                        "type": "integer",
+                        "minimum": 100,
+                        "maximum": 999999999
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "node",
+                      "vmid",
+                      "newid",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "task": {
+                      "type": "string",
+                      "pattern": "^UPID:"
+                    }
+                  },
+                  "required": [
+                    "task"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/archives": {
+      "get": {
+        "operationId": "listArchives",
+        "summary": "List daily backup rules and recent site snapshots",
+        "description": "Owner only. Requires snapshots. Up to seven runs are retained per site. The s3 field reports the presence of a private rclone configuration.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "site": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "hour": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 23
+                          },
+                          "bucket": {
+                            "type": "string",
+                            "maxLength": 63,
+                            "description": "Empty for local storage only. Otherwise use a bucket name on the serverus remote."
+                          },
+                          "next": {
+                            "type": "integer"
+                          },
+                          "failed": {
+                            "type": "integer",
+                            "enum": [
+                              0,
+                              1
+                            ]
+                          }
+                        },
+                        "required": [
+                          "site",
+                          "hour",
+                          "bucket",
+                          "next",
+                          "failed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                          },
+                          "site": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "revision": {
+                            "type": "integer"
+                          },
+                          "time": {
+                            "type": "integer"
+                          },
+                          "bytes": {
+                            "type": "integer"
+                          },
+                          "bucket": {
+                            "type": "string",
+                            "maxLength": 63,
+                            "description": "Empty for local storage only. Otherwise use a bucket name on the serverus remote."
+                          },
+                          "uploaded": {
+                            "type": "integer",
+                            "enum": [
+                              0,
+                              1
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "site",
+                          "revision",
+                          "time",
+                          "bytes",
+                          "bucket",
+                          "uploaded"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "s3": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "rules",
+                    "history",
+                    "s3"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "manageArchives",
+        "summary": "Schedule, pause, create or retrieve a site snapshot",
+        "description": "Owner only. Requires snapshots. Schedule uses UTC hours. Pause removes a rule. Run accepts an optional bucket independent of the schedule. Download checks the local or remote bytes against the recorded SHA-256 digest.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "schedule"
+                        ]
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "hour": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 23
+                      },
+                      "bucket": {
+                        "type": "string",
+                        "maxLength": 63,
+                        "description": "Empty for local storage only. Otherwise use a bucket name on the serverus remote."
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "site",
+                      "hour"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "pause"
+                        ]
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "run"
+                        ]
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "bucket": {
+                        "type": "string",
+                        "maxLength": 63,
+                        "description": "Empty for local storage only. Otherwise use a bucket name on the serverus remote."
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "download"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{32}$"
+                      },
+                      "remote": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Success"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{32}$"
+                        },
+                        "revision": {
+                          "type": "integer"
+                        },
+                        "uploaded": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "revision",
+                        "uploaded"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshot": {
+                          "$ref": "#/components/schemas/SiteSnapshot"
+                        },
+                        "sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      },
+                      "required": [
+                        "snapshot",
+                        "sha256"
                       ],
                       "additionalProperties": false
                     }

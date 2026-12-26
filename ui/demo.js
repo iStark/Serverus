@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.4.0',
+    version: '0.5.0',
     scope: null,
     containers: [
       {
@@ -42,11 +42,120 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.4.0'
+  db.version = '0.5.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
   const L = window.demoStrings
+  for (const key of ['monitor', 'proxmox', 'deploy', 'snapshots']) db.modules[key] ??= true
+  if (['metrics', 'proxmox', 'archives', 'editions', 'deploy'].includes(area) && scope)
+    throw Error(L.ownerOnly)
+  if (area === 'metrics') {
+    const point = (time) => {
+      const i = time / 2
+      const wave = (a, b) => 0.62 + 0.18 * Math.sin(i * a) + 0.13 * Math.cos(i * b) + 0.06 * Math.sin(i * 9.1)
+      return {
+        time,
+        cores: 8,
+        uptime: 340211,
+        cpu: 58 * wave(0.35, 2.1),
+        memory: 16 * 2 ** 30,
+        used: 2 ** 30 * (7 + 3 * wave(0.7, 1.31)),
+        rx: 15300000 * wave(0.8, 2.51),
+        tx: 10700000 * wave(1.7, 0.58),
+        disks: [
+          { mount: 'C:', total: 480 * 2 ** 30, free: 183 * 2 ** 30 },
+          { mount: 'D:', total: 960 * 2 ** 30, free: 628 * 2 ** 30 },
+        ],
+      }
+    }
+    const now = Math.floor(Date.now() / 2000) * 2
+    return { ...point(now), history: Array.from({ length: 31 }, (_, i) => point(now - (30 - i) * 2)) }
+  }
+  if (area === 'editions') {
+    db.modules = {
+      environments: name === 'local',
+      docker: true,
+      sharing: name !== 'local',
+      mcp: true,
+      monitor: true,
+      snapshots: true,
+      deploy: name !== 'local',
+      proxmox: name === 'provider',
+    }
+    if (!db.modules.environments) db.dev.forEach((s) => (s.running = false))
+    save()
+    return { ok: true }
+  }
+  if (area === 'proxmox') {
+    db.vms ??= [
+      { node: 'edge-01', vmid: 101, name: 'green-shop', status: 'running', cores: 4, memory: 8 * 2 ** 30 },
+      { node: 'edge-02', vmid: 105, name: 'studio-dev', status: 'stopped', cores: 2, memory: 4 * 2 ** 30 },
+      {
+        node: 'edge-01',
+        vmid: 900,
+        name: 'ubuntu-24',
+        template: true,
+        status: 'stopped',
+        cores: 2,
+        memory: 2 * 2 ** 30,
+      },
+    ]
+    if (!body) return { configured: true, vms: db.vms }
+    const vm = db.vms.find((v) => v.vmid === body.vmid)
+    if (!vm) throw Error(L.pveError)
+    if (body.action === 'clone') {
+      if (db.vms.some((v) => v.vmid === body.newid)) throw Error(L.invalidId)
+      db.vms.push({ ...vm, name: body.name, vmid: body.newid, template: false })
+    } else vm.status = body.action === 'shutdown' ? 'stopped' : 'running'
+    save()
+    return { task: 'DEMO / ' + vm.node + ' / ' + vm.vmid }
+  }
+  if (area === 'archives') {
+    const a = (db.archives ??= { s3: true, history: [], rules: [] })
+    a.rules = a.rules.filter((r) => db.projects.some((p) => p.name === r.site))
+    if (!body) return a
+    const { site, bucket, hour } = body
+    const now = Math.floor(Date.now() / 1000)
+    if (body.action === 'run') {
+      const p = db.projects.find((p) => p.name === site)
+      a.history.unshift({
+        site,
+        id: 'test-' + Date.now(),
+        revision: p.revision,
+        bytes: p.bytes,
+        bucket,
+        uploaded: !!bucket,
+        time: now,
+      })
+      a.history = a.history.filter(
+        (r, i, rows) => rows.slice(0, i).filter((s) => s.site === r.site).length < 7,
+      )
+    } else {
+      a.rules = a.rules.filter((r) => r.site !== site)
+      let next = Math.floor(now / 86400) * 86400 + hour * 3600
+      if (next <= now) next += 86400
+      if (body.action === 'schedule') a.rules.push({ site, bucket, hour, next })
+    }
+    save()
+    return { ok: true }
+  }
+  if (area === 'deploy') {
+    if (!db.domains?.length) throw Error(L.badDomain)
+    if (body) {
+      db.deployed = { state: 'ready', started: Math.floor(Date.now() / 1000) }
+      save()
+      return { ok: true }
+    }
+    return {
+      project: 'serverus-demo',
+      compose: { demo: true, sites: db.domains.map((d) => d.domain) },
+      linux: true,
+      digest: 'demo',
+      last: db.deployed,
+      dns: db.domains.map((d) => d.domain + '. 300 IN A ' + d.address).join('\n'),
+    }
+  }
   if (area === 'accounts' || area === 'hosting') {
     if (scope) throw Error(L.ownerOnly)
     const period = new Date().toISOString().slice(0, 7)
@@ -229,7 +338,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.4.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.5.0', os: 'Linux' }
   }
 
   if (area === 'environments') {
