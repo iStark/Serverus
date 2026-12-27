@@ -1,4 +1,4 @@
-# Hosting feature coverage in Serverus 0.19.0
+# Hosting feature coverage in Serverus 0.20.0
 
 This checklist tracks the 73 tasks visible in the reference [BrainyCP](https://brainycp.com/) section directory. The scope is that directory, including integrations that depend on a particular operating system. Other versions of BrainyCP may have additional functions.
 
@@ -48,25 +48,25 @@ The sidebar and status strip are navigation aids. Serverus provides a searchable
 
 ## Mail
 
-Mailbox operations require a configured Mailcow API with access to the selected domains. Linux x64 tests used a local HTTPS adapter, TLS fixtures, a mock DNS resolver and simulated installation commands. The upstream Compose model resolved to 18 services with 13 ports published on loopback. Full deployment and public mail delivery remain unverified.
+Mailbox operations require a configured Mailcow API with access to the selected domains. Linux x64 tests used a local HTTPS adapter, TLS fixtures, a mock DNS resolver and simulated installation commands. An isolated Dovecot Maildir test verified local backups, checksum rejection, non-destructive import and seven-copy retention. The upstream Compose model resolved to 18 services with 13 ports published on loopback. Full deployment and public mail delivery remain unverified.
 
 | # | Operator task | State | Scope and remaining work |
 | --- | --- | --- | --- |
 | 26 | Outgoing mail service | Partial | Inspect Postfix or Exim, control supported Linux units, toggle SMTP login per Mailcow account and check TLS on 465 and STARTTLS on 587. Add relay and retry policies. |
 | 27 | Incoming mail service | Partial | Stage a loopback Mailcow installation, check IMAPS, inspect Dovecot and set individual IMAP, POP3 and Sieve access. Add public inbound provisioning and TLS policy management. |
-| 28 | Bulk service installation | Partial | Preview and stage pinned Mailcow on a dedicated Linux Docker host. Check prerequisites, stop, restart and request teardown on failed first startup. Validate the complete deployment, public DNS and TLS. |
-| 29 | Configure mail service | Partial | Manage mailbox permissions and spam thresholds in Mailcow, inspect local Postfix settings and test service TLS. Add server-wide editing, validation and reload. |
+| 28 | Bulk service installation | Partial | Preview and stage pinned Mailcow from the panel or CLI on a dedicated Linux Docker host. Check prerequisites, stop, restart and request teardown on failed first startup. Validate the complete deployment, public DNS and TLS. |
+| 29 | Configure mail service | Partial | Check four managed containers, manage mailbox permissions and spam thresholds in Mailcow, inspect local Postfix settings and test service TLS. Add server-wide editing, validation and reload. |
 | 30 | Queue control | Available | Inspect, hold, release, retry deferred entries and confirm deletion of held messages in Mailcow Postfix for managed recipients only. Local Postfix and Exim reports remain read-only. |
-| 31 | SPF control | Partial | Generate a suggested SPF policy and preserve existing policies in revisioned DNS drafts. Add live verification, sender evaluation and publication. |
-| 32 | Mail accounts | Available | List, create, enable, disable and remove Mailcow accounts. Change quotas, reset local passwords and verify individual protocol settings. Removal requires a disabled mailbox and typed confirmation. |
+| 31 | SPF control | Partial | Generate a suggested SPF policy and preserve existing policies in revisioned DNS drafts. Compare public TXT answers with the suggestion. Add sender evaluation and publication. |
+| 32 | Mail accounts | Available | List, create, enable, disable and remove Mailcow accounts. Change quotas, reset local passwords and verify individual protocol settings. Assign named members, link SOGo and back up individual mailboxes on the managed stack. Removal requires a disabled, unassigned mailbox and typed confirmation. |
 | 33 | Mail forwarding | Partial | Create, edit, toggle and delete Mailcow aliases to managed mailboxes. External destinations still need dedicated safeguards. |
-| 34 | OpenDKIM control | Partial | Check local service state and manage supported Linux units. Generate a missing DKIM key through Mailcow and draft its public TXT record. Add rotation and live DNS verification. |
-| 35 | ClamAV control | Partial | Inspect local ClamAV and Mailcow container state. Stage Mailcow with ClamAV enabled. Add mail scanner configuration and signature updates. |
+| 34 | OpenDKIM control | Partial | Check local service state and manage supported Linux units. Generate a missing DKIM key through Mailcow and draft its public TXT record. Check published DNS answers. Add rotation and message signature tests. |
+| 35 | ClamAV control | Partial | Inspect local ClamAV and Mailcow container state. Stage Mailcow with ClamAV enabled, run a scan check and restart the managed scanner. Add mail scanner configuration and signature updates. |
 | 36 | SpamAssassin control | Partial | Inspect and control supported SpamAssassin units. Manage Mailcow Rspamd thresholds and review quarantined messages. Add SpamAssassin-specific configuration. |
 | 37 | Mail filtering | Available | Preview, enable, edit or remove an ordered Mailcow Sieve postfilter. Match up to 12 header conditions and file the first match into Archive, Junk or INBOX. |
 | 38 | Mail statistics | Partial | Show quota, usage, message counts and scoped incoming, outgoing, marked, deferred and rejected counts from the last 100 Rspamd scans. Add historical delivery and bounce data. |
 | 39 | Check server in blacklists | Available | Check one configured IPv4 address against an authorized DNSBL. Validate control responses, enforce an hourly limit and keep 30 results. |
-| 40 | Mailing lists | Partial | Deliver a group address to up to 50 existing managed mailboxes. Add subscription, moderation, unsubscribe and bounce processing. |
+| 40 | Mailing lists | Partial | Deliver a group address to up to 50 existing managed mailboxes. Named clients request subscriptions, cancel or unsubscribe. Owners moderate membership. Message moderation, bounce handling and campaigns remain open. |
 
 ## Name Server
 

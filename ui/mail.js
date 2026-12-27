@@ -37,6 +37,182 @@ window.serverusMail = ({
   }
   const select = (name, values, value) =>
     `<select name="${name}">${values.map((v) => `<option ${v === value ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`
+  let stack = {},
+    lists,
+    approval
+  const actions = {
+    install: L.start,
+    stop: L.stop,
+    check: L.mxHealth,
+    restartav: L.mxRestart,
+    backup: L.mxBackup,
+    restore: L.restore,
+  }
+  async function load() {
+    ;[stack, lists] = await Promise.all([
+      request('mail/host').catch(() => ({})),
+      model().domains?.length ? request('mail/lists').catch(() => null) : null,
+    ])
+  }
+  function report(job) {
+    if (!job) return ''
+    const label =
+      job.state === 'working' ? L.running : job.state === 'failed' ? L[job.reason] || L.failed : L.mxDone
+    const details =
+      job.result?.checks
+        ?.map((c) => row(c.ok ? 'circle-check' : 'circle-alert', c.name, '', c.ok ? 'OK' : L.failed))
+        .join('') || ''
+    return (
+      note(
+        esc([when(job.time), actions[job.task.action], job.task.email || job.task.host, label].join(' · ')),
+      ) +
+      details +
+      (job.result?.folder ? note(esc(job.result.folder)) : '') +
+      (job.state === 'done' && job.task.action === 'install' ? note(L.mailStaged) : '')
+    )
+  }
+  const actionBtn = (id, label, icon, value = '') => btn('biz-m-' + id, label, icon, '', String(value))
+  function manage() {
+    const { host, job, copies, supported } = stack
+    const busy = job?.state === 'working'
+    const linked = host && model().host === host
+    const hdr = host ? esc(host) : 'Linux'
+    const commands = host
+      ? ['install', 'stop', 'check', 'restartav']
+          .map((op) => actionBtn('stack', actions[op], null, op))
+          .join('') + actionBtn('install', 'CLI', 'terminal')
+      : btn('biz-m-install', L.mailStack, 'download', 'primary')
+    return card(
+      'Mailcow · ' + hdr,
+      (host ? note(esc(stack.tag) + ' · 127.0.0.1') : '') +
+        report(job) +
+        (busy
+          ? ''
+          : `<div class="buttons">${supported || !host ? commands : note(L.mailInstallError)}</div>`) +
+        (linked && copies?.length
+          ? `<h3>${L.backups}</h3>` +
+            note(L.mxRetention) +
+            copies
+              .map((c, i) =>
+                c.host === host
+                  ? row(
+                      'hard-drive',
+                      c.email,
+                      when(c.time) + ' · ' + size(c.bytes) + (c.folder ? ' · ' + c.folder : ''),
+                      !busy && !c.folder && supported ? actionBtn('recover', L.restore, null, i) : '',
+                    )
+                  : '',
+              )
+              .join('')
+          : ''),
+      btn('refresh', L.refresh, 'refresh-cw'),
+    )
+  }
+  function groups() {
+    if (!lists) return note(L.mailAcl)
+    const { links, pending, members } = lists
+    const boxes = model()
+      .mailboxes.filter((m) => m.active && !links.some((l) => l.email === email(m)))
+      .map(email)
+    const linkForm =
+      boxes.length && members.length
+        ? `<form id="biz-m-assign"><div class="mx-pair"><label>${L.mailNav}${select('email', boxes)}</label><label>${L.username}<select name="username">${members.map((m) => `<option value="${esc(m.username)}">${esc(m.username + ' · ' + m.site)}</option>`).join('')}</select></label></div><div class="buttons"><button class="btn primary">${L.mxAssign}</button></div></form>`
+        : ''
+    return card(
+      L.mxLists,
+      note(L.mxMembers) +
+        linkForm +
+        links
+          .map((l, i) => row('user-round', l.email, l.username, actionBtn('unassign', L.revoke, null, i)))
+          .join('') +
+        (model().forwards || [])
+          .map((a, i) =>
+            a.active && !lists.lists.some((l) => l.alias === a.id)
+              ? row('send', a.address, a.targets.length, actionBtn('publish', L.mxPublish, null, i))
+              : '',
+          )
+          .join('') +
+        lists.lists
+          .map((a, i) => row('send', a.address, L.mxLists, actionBtn('hide', L.mxHide, null, i)))
+          .join('') +
+        (pending.length
+          ? `<h3>${L.mxRequests}</h3>` +
+            pending
+              .map((r, i) =>
+                row(
+                  'user-round',
+                  r.address,
+                  r.username + ' · ' + r.email,
+                  actionBtn('approve', L.mxApprove, 'circle-check', i) +
+                    actionBtn('reject', L.mxReject, 'x', i),
+                ),
+              )
+              .join('')
+          : ''),
+    )
+  }
+  async function plan(task, install = false) {
+    const p =
+      install && stack.host ? { tag: stack.tag, supported: false } : await request('mail/host', { task })
+    approval = { task, digest: p.digest }
+    const cmd = './serverus install-mail --hostname ' + task.host
+    const command = install
+      ? code('mx-plan', cmd) + note(L.mailApply) + code('mx-apply', cmd + ' --apply')
+      : ''
+    show(
+      install ? L.mailStack : actions[task.action],
+      note(esc(task.email || task.host) + ' · ' + esc(p.tag)) +
+        (install ? note(L.mailPlan) + note(L.mailStaged) : '') +
+        (task.email ? note(L.mxRetention) : '') +
+        (p.sha256 ? code('mx-sha', p.sha256) : '') +
+        (p.supported
+          ? `<div class="buttons">${btn('biz-m-apply', install ? L.mailStack : actions[task.action], null, 'primary')}${btn('close', L.cancel)}</div>`
+          : install
+            ? ''
+            : note(L.mailInstallError)) +
+        (command
+          ? `<details ${p.supported ? '' : 'open'}><summary>CLI · /opt/serverus-mail</summary>${command}</details>`
+          : ''),
+    )
+  }
+  async function launch() {
+    const job = await request('mail/host', approval)
+    approval = null
+    show(
+      'Mailcow',
+      `<div id="mx-job" aria-live="polite">${report(job)}</div>` +
+        btn('biz-m-finish', L.refresh, 'refresh-cw'),
+    )
+    const el = document.querySelector('#mx-job')
+    async function poll() {
+      if (!el.isConnected || !el.closest('dialog')?.open) return
+      try {
+        const { job: current } = await request('mail/host')
+        if (current?.id !== job.id) return
+        el.innerHTML = report(current)
+        if (current.state === 'working') setTimeout(poll, 1800)
+      } catch {
+        el.textContent = L.failed
+      }
+    }
+    if (job.state === 'working') setTimeout(poll, 1000)
+  }
+  async function verify(domain) {
+    const { checks, resolver, dkim } = await tool('verify', { domain })
+    const labels = {
+      match: L.mxMatch,
+      missing: L.mxMissing,
+      different: L.mxDiff,
+      multiple: L.mxMulti,
+      unavailable: L.failed,
+    }
+    return show(
+      domain + ' · ' + resolver,
+      `<div class="mx-queue" id="mx-checks">${checks.map((c) => `<article><b>${esc(c.kind)} · ${labels[c.state]}</b><p>${esc(c.name)}</p><p>${L.mxExpected} · ${esc(c.expected)}</p><p>DNS · ${esc(c.actual.join(' / ') || '—')}</p></article>`).join('')}</div>` +
+        (dkim ? '' : note('DKIM · ' + L.mxMissing)) +
+        actionBtn('verify', L.refresh, 'refresh-cw', domain),
+    )
+  }
   function rule({ field, contains, folder } = {}) {
     return `<div class="mx-rule">${select('field', ['Subject', 'From', 'To'], field)}<input name="contains" placeholder="${L.mailContains}" aria-label="${L.mailContains}" value="${esc(contains)}" required maxlength="100">${select('folder', ['Archive', 'Junk', 'INBOX'], folder)}${small('biz-m-drop', L.delete, 'trash-2')}</div>`
   }
@@ -96,6 +272,7 @@ ${filter.blocked ? note(L.mailConflict) : ''}
     show(
       domain,
       `<div class="mx-dns">${note(L.mailDnsHelp)}${code('mx-records', records.map(line).join('\n'))}
+${actionBtn('verify', L.mxVerify + ' · ' + esc(model().resolver || 'dns.google'), 'refresh-cw', domain)}
 ${dkim ? '' : btn('biz-m-dkim', L.mailDkim, 'key-round', '', domain)}
 ${missing.length ? `<form id="biz-m-draft"><h3>${L.mailDraft}</h3>${code('mx-missing', missing.map(line).join('\n'))}${prev ? '' : `<label>NS<input name="ns" placeholder="ns1.example.org" required></label>`}${controls(L.save)}</form>` : note(L.noChanges)}</div>`,
     )
@@ -163,6 +340,43 @@ ${missing.length ? `<form id="biz-m-draft"><h3>${L.mailDraft}</h3>${code('mx-mis
   async function act(op, i, target) {
     const data = model()
     switch (op) {
+      case 'stack':
+        return plan({ action: i, host: stack.host })
+      case 'backup':
+        return plan({ action: 'backup', host: stack.host, email: email(address(i)) })
+      case 'recover': {
+        const { id, email, host } = stack.copies[i]
+        return plan({ action: 'restore', id, email, host })
+      }
+      case 'apply':
+        return launch()
+      case 'finish':
+        return done()
+      case 'verify':
+        return verify(i)
+      case 'unassign':
+      case 'publish':
+      case 'hide':
+      case 'approve':
+      case 'reject': {
+        const a = data.forwards?.[i]
+        const args =
+          op === 'unassign'
+            ? lists.links[i]
+            : op === 'publish'
+              ? { alias: a.id, address: a.address }
+              : op === 'hide'
+                ? lists.lists[i]
+                : { id: lists.pending[i].id }
+        if (
+          !window.confirm(
+            target.textContent + ' · ' + (args.address || args.email || lists.pending[i].email) + '?',
+          )
+        )
+          return
+        await request('mail/lists', { action: op, ...args })
+        return done(L.savedConfig)
+      }
       case 'install':
         return show(
           L.mailStack,
@@ -261,7 +475,7 @@ ${missing.length ? `<form id="biz-m-draft"><h3>${L.mailDraft}</h3>${code('mx-mis
               ),
             )
             .join('')}</div>
-<div class="buttons">${btn('biz-m-reset', L.mailReset, 'key-round', '', i)}${m.active ? '' : btn('biz-m-remove', L.delete, 'trash-2', '', i)}</div>`,
+<div class="buttons">${stack.supported && stack.host === data.host ? actionBtn('backup', L.mxBackup, 'hard-drive', i) : ''}${btn('biz-m-reset', L.mailReset, 'key-round', '', i)}${m.active ? '' : btn('biz-m-remove', L.delete, 'trash-2', '', i)}</div>`,
         )
       }
       case 'reset': {
@@ -331,17 +545,12 @@ ${missing.length ? `<form id="biz-m-draft"><h3>${L.mailDraft}</h3>${code('mx-mis
         const host = fields.host.trim().toLowerCase()
         if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,63}$/.test(host))
           throw Error(L.badDomain)
-        const cmd = './serverus install-mail --hostname ' + host
-        return show(
-          L.mailStack,
-          note(L.mailPlan) +
-            code('mx-plan', cmd) +
-            note(L.mailApply) +
-            code('mx-apply', cmd + ' --apply') +
-            note(L.mailStaged) +
-            btn('close', L.close),
-        )
+        return plan({ action: 'install', host }, true)
       }
+      case 'biz-m-assign':
+        if (!window.confirm(fields.email + ' → ' + fields.username + '?')) return
+        await request('mail/lists', { action: 'assign', ...fields })
+        break
       case 'biz-m-domain':
         return dns(fields.domain)
       case 'biz-m-draft': {
@@ -386,5 +595,5 @@ ${missing.length ? `<form id="biz-m-draft"><h3>${L.mailDraft}</h3>${code('mx-mis
     }
     return done(L.savedConfig)
   }
-  return { dashboard, act, submit }
+  return { dashboard, act, submit, load, manage, groups }
 }

@@ -1,4 +1,4 @@
-# Serverus Local 0.19.0
+# Serverus Local 0.20.0
 
 Run PHP, Nginx, Apache or Node.js locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -10,9 +10,9 @@ Choose a build for your computer. Each wizard includes the panel and opens local
 
 | System | Installer | Open |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
-| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
-| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
 
 Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
 
@@ -21,20 +21,20 @@ Preview builds lack a publisher signature and Apple notarization. Your OS may bl
 **Windows x64, PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/install.ps1 | iex
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/install.ps1 | iex
 ```
 
 **Linux or macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/install.sh | sh
 ```
 
 Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
 
 The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
 
-For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
 
 ### Installation options
 
@@ -325,7 +325,7 @@ Stopping keeps both containers. Removing a stack runs `docker compose down` with
 
 ### Stage a new mail server
 
-Open the installation tool under **Mailboxes** to prepare a command. Preview works on any platform without downloading anything.
+Open the installation tool under **Mailboxes** to review the plan or prepare a CLI command. Preview works on any platform without downloading anything.
 
 ```sh
 serverus install-mail --hostname mail.example.org
@@ -364,6 +364,18 @@ Use an existing [Mailcow API](https://docs.mailcow.email/manual-guides/mailcow-U
 - **SPF · DKIM · DMARC** suggests an MX target, an MX-based SPF policy, a monitoring-only DMARC record and a public DKIM record when available. Creating a missing DKIM key changes Mailcow immediately. Review the actual mail host and all legitimate senders. Saving only adds missing records to a local zone draft, preserving existing policies. Supply an authoritative NS for a new draft. Export and review the zone separately before publishing.
 
 The API exposes `GET /api/v1/mail`, `POST /api/v1/mail` and `POST /api/v1/mail/tools`. For example, submit `{"action":"queue"}` to the tools endpoint. Reuse an entry's exact `id` and `revision` for `{"action":"message","command":"hold","id":"…","revision":"…"}`. See [OpenAPI](openapi.json) for all operations. These routes are absent from the customer portal.
+
+### Manage mail from the panel in 0.20.0
+
+On a dedicated Linux host, enable Docker and open **Mailboxes → Install Mailcow on Linux**. Review the hostname, network access and system requirements. Confirm the plan to stage the stack under the private profile in `mail-stack`. Use **Refresh** to see the last job in the current agent session. The panel can start or stop this stack, check Postfix, Dovecot, Rspamd and ClamAV, and restart ClamAV. A check can fail while a service is warming up. The installation marker identifies a managed configuration and does not indicate service health. The CLI uses a separate directory by default.
+
+1. Connect the running server using the instructions above. For public access, configure DNS, TLS and network routing independently. The panel installation keeps published ports on loopback.
+2. Open **SPF · DKIM · DMARC** and select **Check public DNS**. The domain, selector and record types go to the configured resolver over HTTPS. The default is [Google Public DNS](https://developers.google.com/speed/public-dns/docs/doh/json). Set an optional `resolver` hostname in `mailcow.json` for a compatible `/resolve` endpoint. Compare the returned MX, SPF, DKIM and DMARC values with the suggestions. A different policy may be intentional. Check message authentication and delivery separately.
+3. Assign an active mailbox to a named member. Their overview links to [SOGo](https://docs.mailcow.email/manual-guides/Nginx/u_e-nginx_webmail-site/) on the configured host. The member signs in with the mailbox credentials. Unassigning removes the panel link and pending requests. Revoke mailbox access separately in Mailcow.
+4. Publish an active group address to accept requests from members with assigned mailboxes in that domain. Approve or decline individual requests. Members can cancel a request or leave a list with another recipient. Hiding a list preserves existing recipients. Delivery uses Mailcow aliases with up to 50 managed addresses. The panel does not moderate messages or process bounces.
+5. On the matching managed stack, open mailbox settings and choose **Back up mailbox**. Keep enough free space for staging. The latest seven successful local archives per address are kept under `mail-copies`, with a 1 GiB limit per archive. Treat them as sensitive. Preserve the [Mailcow encryption keys](https://docs.mailcow.email/manual-guides/Dovecot/u_e-dovecot-mail-crypt/) and maintain independent off-host backups. Restore verifies SHA-256, then runs [Dovecot import](https://doc.dovecot.org/main/core/admin/import.html) into a unique `Serverus-…` folder for the same mailbox. Each archive can be restored once successfully. Check the folders before retrying an interrupted operation.
+
+For automation, send `{"task":{"action":"install","host":"mail.example.org"}}` to `POST /api/v1/mail/host`. Review the preview and submit the same task with the returned top-level `digest` to execute. Poll `GET /api/v1/mail/host` for the job. Owners manage links and requests at `/api/v1/mail/lists`. Named clients use `/api/v1/mail/subscriptions` on the agent or customer portal.
 
 ### Check mail IP reputation
 

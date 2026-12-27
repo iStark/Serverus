@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.19.0',
+    version: '0.20.0',
     scope: null,
     containers: [
       {
@@ -63,7 +63,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.19.0'
+  db.version = '0.20.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -420,7 +420,7 @@ function simulate(path, body) {
   for (const key of ['monitor', 'proxmox', 'deploy', 'snapshots']) db.modules[key] ??= true
   if (['metrics', 'proxmox', 'archives', 'editions', 'deploy'].includes(area) && scope)
     throw Error(L.ownerOnly)
-  if (scope && ['publisher', 'apps', 'onboarding', 'mail'].includes(area)) throw Error(L.ownerOnly)
+  if (scope && ['publisher', 'apps', 'onboarding'].includes(area)) throw Error(L.ownerOnly)
   if (area === 'publisher')
     return {
       instance: 'demo-eu-01',
@@ -469,11 +469,107 @@ function simulate(path, body) {
         messages: 142,
       },
     ])
-    if (scope) throw Error(L.ownerOnly)
     const forwards = (db.forwards ??= [])
     const host = 'mail.studio.example.org'
     const addr = body?.email
     const box = boxes.find((m) => m.user + '@' + m.domain === addr)
+    const groups = (db.mailGroups ??= { links: [], lists: [], pending: [] })
+    const members = db.accounts?.members || [
+      { username: 'anna', site: 'studio' },
+      { username: 'alex', site: 'green-shop' },
+    ]
+    const time = Math.floor(Date.now() / 1000)
+    if (name === 'subscriptions') {
+      const subscriptions = []
+      for (const link of groups.links.filter(
+        (l) => scope && members.some((m) => m.username === l.username && m.site === scope),
+      )) {
+        for (const a of groups.lists) {
+          const live = forwards.find((r) => r.active && r.id === a.alias)
+          if (!live) continue
+          const email = link.email
+          const pending = groups.pending.some((p) => p.alias === a.alias && p.email === email)
+          subscriptions.push({ ...a, email, pending, subscribed: live.targets.includes(email) })
+        }
+      }
+      if (!body) return { subscriptions }
+      const item = subscriptions.find((s) => s.email === addr && s.alias === body.alias)
+      if (!item) throw Error(L.projectDenied)
+      if (body.action === 'join' && !item.pending && !item.subscribed)
+        groups.pending.push({
+          ...item,
+          username: groups.links.find((l) => l.email === addr).username,
+          id: String(Date.now()),
+          created: time,
+        })
+      if (body.action === 'cancel')
+        groups.pending = groups.pending.filter((r) => r.alias !== item.alias || r.email !== addr)
+      if (body.action === 'leave') {
+        const a = forwards.find((r) => r.id === item.alias)
+        if (a.targets.length === 1) throw Error(L.mxLast)
+        a.targets = a.targets.filter((t) => t !== addr)
+      }
+      save()
+      return { ok: true }
+    }
+    if (scope) throw Error(L.ownerOnly)
+    if (name === 'lists') {
+      if (!body) return { ...groups, members }
+      const { username, alias, address, id } = body
+      switch (body.action) {
+        case 'assign':
+          groups.links.push({ username, email: addr })
+          break
+        case 'unassign':
+          groups.links = groups.links.filter((l) => l.email !== addr)
+          groups.pending = groups.pending.filter((p) => p.email !== addr)
+          break
+        case 'publish':
+          groups.lists.push({ alias, address })
+          break
+        case 'hide':
+          groups.lists = groups.lists.filter((l) => l.alias !== alias)
+          groups.pending = groups.pending.filter((p) => p.alias !== alias)
+          break
+        case 'approve':
+        case 'reject': {
+          const r = groups.pending.find((p) => p.id === id)
+          if (body.action === 'approve') forwards.find((a) => a.id === r.alias).targets.push(r.email)
+          groups.pending = groups.pending.filter((p) => p.id !== id)
+          break
+        }
+      }
+      save()
+      return { ok: true }
+    }
+    if (name === 'host') {
+      const server = (db.mailHost ??= { host, tag: '2026-12a', supported: true, copies: [], job: null })
+      if (!body) return server
+      const { task, digest } = body
+      const copy = server.copies.find((c) => c.id === task.id)
+      if (!digest) return { supported: true, tag: server.tag, digest: 'demo', sha256: copy?.sha256 }
+      const result = {}
+      if (task.action === 'check' || task.action === 'restartav')
+        result.checks = (
+          task.action === 'check' ? ['Postfix', 'Dovecot', 'Rspamd', 'ClamAV'] : ['ClamAV']
+        ).map((name) => ({ name, ok: true }))
+      if (task.action === 'backup') {
+        server.copies.unshift({
+          email: task.email,
+          id: String(Date.now()),
+          host,
+          bytes: 10240,
+          sha256: 'demo',
+          time,
+        })
+        let count = 0
+        server.copies = server.copies.filter((c) => c.email !== task.email || ++count <= 7)
+      }
+      if (task.action === 'restore') result.folder = copy.folder = 'Serverus-' + task.id
+      server.job = { id: String(Date.now()), task, state: 'done', time, result }
+      save()
+      return server.job
+    }
     if (name === 'tools') {
       const entries = (db.queue ??= [
         {
@@ -538,6 +634,17 @@ function simulate(path, body) {
           }
           break
         }
+        case 'verify': {
+          const { records, dkim } = simulate('mail/tools', { action: 'dns', domain: body.domain })
+          const checks = records.map((r, i) => ({
+            kind: ['MX', 'SPF', 'DMARC', 'DKIM'][i],
+            name: (r.host === '@' ? '' : r.host + '.') + body.domain,
+            expected: r.value,
+            actual: i === 2 ? [] : [r.value],
+            state: i === 2 ? 'missing' : 'match',
+          }))
+          return { checks, dkim, resolver: 'dns.google' }
+        }
         case 'dns': {
           const records = [
             ['@', 'MX', '10 ' + host],
@@ -578,6 +685,11 @@ function simulate(path, body) {
     }
     for (const b of boxes) b.protocols ??= { smtp: true, imap: true, pop3: false, sieve: true }
     if (!body) return { host, domains: ['studio.example.org'], mailboxes: boxes, forwards }
+    if (
+      (body.action === 'unlink' && groups.lists.some((l) => l.alias === body.id)) ||
+      (body.action === 'remove' && groups.links.some((l) => l.email === body.confirm))
+    )
+      throw Error(L.mxBound)
     if (['retarget', 'unlink'].includes(body.action)) {
       const a = forwards.find((r) => r.id === body.id)
       if (body.action === 'unlink') db.forwards = forwards.filter((r) => r !== a)
@@ -1535,7 +1647,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.19.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.20.0', os: 'Linux' }
   }
 
   if (area === 'runtime' && name === 'install') {
@@ -1652,6 +1764,17 @@ function simulate(path, body) {
         if (plan)
           db.quota = { ...db.quota, plan: plan.name, mib: plan.mib, slots: plan.slots, databases: linked }
       }
+      const mail = db.mailGroups?.links
+        .filter((l) =>
+          (
+            db.accounts?.members || [
+              { username: 'anna', site: 'studio' },
+              { username: 'alex', site: 'green-shop' },
+            ]
+          ).some((m) => m.site === scope && m.username === l.username),
+        )
+        .map((l) => ({ host: 'mail.studio.example.org', email: l.email }))
+      if (mail?.length) db.quota = { plan: 'business', mib: 160, slots: 12, ...db.quota, mail }
       db.scope = scope
       db.modules = null
       db.profile = null

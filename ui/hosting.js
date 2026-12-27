@@ -159,6 +159,49 @@ window.serverusHosting = ({
   const badge = (text, on = false) => `<span class="pill ${on ? 'on' : ''}">${esc(text)}</span>`
   const limitsSummary = (r) =>
     `<div class="quota-chips">${badge('CPU ' + r.cpu + '%')}${badge('RAM ' + r.memory + ' MiB')}${badge(L.processes + ' ' + r.processes)}${badge(r.readOnly ? L.limitRead : L.limitWrite, !r.readOnly)}${r.upload ? badge('SFTP ≤ ' + r.upload + ' MiB') : ''}</div>`
+  let subscriptions = []
+  async function showLists() {
+    subscriptions = (await request('mail/subscriptions')).subscriptions
+    show(
+      L.mxLists,
+      subscriptions
+        .map((r, i) => {
+          const action = r.pending ? 'cancel' : r.subscribed ? 'leave' : 'join'
+          return row(
+            'send',
+            r.address,
+            r.email + (r.pending ? ' · ' + L.mxPending : ''),
+            btn(
+              'hc-mx-' + action,
+              { cancel: L.cancel, leave: L.mxLeave, join: L.mxJoin }[action],
+              null,
+              '',
+              String(i),
+            ),
+          )
+        })
+        .join('') || note(L.noItems),
+    )
+  }
+  function webmail(mail) {
+    if (!mail?.length) return ''
+    return card(
+      L.mailNav,
+      mail
+        .map(({ host, email }) =>
+          row(
+            'send',
+            email,
+            host,
+            demo
+              ? note(L.demoNote)
+              : `<a class="btn" target="_blank" rel="noopener noreferrer" href="https://${esc(host)}/SOGo/">${icon('external-link')}SOGo · ${L.signIn}</a>`,
+          ),
+        )
+        .join(''),
+      btn('hc-subscriptions', L.mxLists, 'users'),
+    )
+  }
   function clientQuota() {
     const q = overview().quota
     return !q
@@ -175,7 +218,7 @@ window.serverusHosting = ({
               ? `<p>CMS · ${esc(q.app.name)} · ${esc(q.app.kind)} · ${esc({ pending: L.wait, running: L.running, stopped: L.stopped, failed: L.failed }[q.app.state])}</p>`
               : '') +
             note(L.limitClient),
-        )
+        ) + webmail(q.mail)
   }
   function isolation() {
     const { plans, sites } = tenant
@@ -552,6 +595,13 @@ window.serverusHosting = ({
   }
   async function act(a, n) {
     const op = a.slice(3)
+    if (op === 'subscriptions') return showLists()
+    if (op.startsWith('mx-')) {
+      const { email, address, alias } = subscriptions[n]
+      if (!window.confirm(email + ' · ' + address + '?')) return
+      await request('mail/subscriptions', { action: op.slice(3), alias, email, address })
+      return showLists()
+    }
     if (op.startsWith('t-')) return editTenant(op.slice(2), n)
     switch (op) {
       case 'tls': {

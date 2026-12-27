@@ -526,6 +526,48 @@ dialog h2,
   }
 }
 
+.mx-panel .buttons,
+dialog:has(#mx-sha, #mx-job, #mx-plan, #biz-m-quota) .buttons {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+.mx-panel,
+.mx-panel h2,
+#mx-job {
+  overflow-wrap: anywhere;
+}
+.mx-panel h3 {
+  margin: 20px 0 8px;
+}
+.mx-panel .tools {
+  gap: 6px;
+}
+#biz-m-assign {
+  padding-top: 6px;
+}
+#biz-m-assign select {
+  max-width: 100%;
+}
+@media (max-width: 600px) {
+  #biz-m-assign .mx-pair,
+  .mx-panel .host-row,
+  dialog:has([data-action^="hc-mx-"]) .host-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mx-panel .host-row .tools,
+  dialog:has([data-action^="hc-mx-"]) .tools {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .mx-panel .buttons .btn {
+    font-size: 13px;
+    padding: 9px 11px;
+    min-width: 0;
+  }
+}
+
 .mx-access {
   margin-top: 24px;
 }

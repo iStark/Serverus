@@ -24,7 +24,7 @@ window.serverusCommercial = ({
     `<div class="buttons"><button class="btn primary">${title}</button>${btn('close', L.cancel)}</div>`
   const send = (action, body = {}) => request(page, { action, ...body })
   const card = (title, body, controls = '') =>
-    `<section class="box host-box"><div class="box-title"><h2>${title}</h2>${controls}</div>${body}</section>`
+    `<section class="box host-box ${page === 'mail' ? 'mx-panel' : ''}"><div class="box-title"><h2>${title}</h2>${controls}</div>${body}</section>`
   const row = (i, name, info, buttons) =>
     `<div class="host-row"><span class="badge">${icon(i)}</span><div class="host-name"><b>${esc(name)}</b><small>${esc(info)}</small></div><div class="tools">${buttons}</div></div>`
   const note = (text) => `<p class="muted">${text}</p>`
@@ -41,6 +41,7 @@ window.serverusCommercial = ({
     } catch (e) {
       error = e.message
     }
+    if (page === 'mail') await mx.load()
   }
   const brands = { wordpress: 'WordPress', joomla: 'Joomla' }
   function apps() {
@@ -158,15 +159,17 @@ window.serverusCommercial = ({
   function mail() {
     const { domains, mailboxes } = data
     if (!domains.length)
-      return card(
-        'Mailcow',
-        btn('biz-m-install', L.mailStack, 'download', 'primary') +
+      return (
+        mx.manage() +
+        card(
+          'Mailcow',
           btn('biz-m-reputation', L.mailReputation, 'network') +
-          note(L.mailHelp) +
-          code(
-            'mail-file',
-            JSON.stringify({ host: 'mail.example.org', key: '…', domains: ['example.org'] }, null, 2),
-          ),
+            note(L.mailHelp) +
+            code(
+              'mail-file',
+              JSON.stringify({ host: 'mail.example.org', key: '…', domains: ['example.org'] }, null, 2),
+            ),
+        )
       )
     return (
       mx.dashboard() +
@@ -210,7 +213,8 @@ window.serverusCommercial = ({
           ? btn('biz-forward', L.create, 'plus', 'primary')
           : '',
       ) +
-      btn('biz-m-install', L.mailStack, 'download') +
+      mx.groups() +
+      mx.manage() +
       note(L.mailHelp)
     )
   }
@@ -250,7 +254,8 @@ window.serverusCommercial = ({
     return (
       `<div class="buttons app-tabs">${tabs}</div>` +
       (error
-        ? card(L.failed, note(esc(error)), btn('refresh', L.retry, 'refresh-cw'))
+        ? card(L.failed, note(esc(error)), btn('refresh', L.retry, 'refresh-cw')) +
+          (page === 'mail' ? mx.manage() : '')
         : { apps, onboarding, mail, publisher }[page]())
     )
   }

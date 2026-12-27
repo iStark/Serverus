@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.19.0",
+    "version": "0.20.0",
     "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders. Owner setup and member links expire upon TOTP enrollment. Use the resulting session bearer for browser access. The local OS owner session remains available for CLI and MCP. The optional client portal listens on a separate loopback port behind HTTPS. Send browser requests to the configured HTTPS origin. It only accepts named members and offers a subset of the local API. An invitation authorizes TOTP enrollment only on that listener."
   },
   "servers": [
@@ -201,6 +201,25 @@
                             "required": [
                               "database",
                               "engine"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "mail": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "host": {
+                                "type": "string"
+                              },
+                              "email": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "host",
+                              "email"
                             ],
                             "additionalProperties": false
                           }
@@ -6398,6 +6417,9 @@
                     },
                     "host": {
                       "type": "string"
+                    },
+                    "resolver": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -9348,7 +9370,7 @@
       "post": {
         "operationId": "mailTools",
         "summary": "Inspect mail, manage queue and quarantine entries, check IP reputation and configure filtering",
-        "description": "Owner only. Use the private Mailcow host and configured domains. Probe checks TLS and a protocol command. Traffic aggregates matching messages among the latest 100 scans. Queue only shows messages addressed entirely to managed domains. Supply the returned revision for a single message action. Deliver requires deferred, delete requires hold. DNS returns draft suggestions. DKIM generates a missing key on the server. Inspect returns thresholds and a filter revision. Submit an empty disabled rule list to delete the Serverus filter. An active external postfilter blocks activation. Only mutations require Provider rights when licensing is enforced. Quarantine returns metadata for configured recipients. A release delivers the message and marks it as ham. Virus or unknown flags prevent release. Review uses the exact ID and revision. Reputation reads history with check=false. Setting check=true runs up to three DNSBL queries through the private configured resolver, limited to once per hour. This operation only needs mail-reputation.json.",
+        "description": "Owner only. Use the private Mailcow host and configured domains. Probe checks TLS and a protocol command. Traffic aggregates matching messages among the latest 100 scans. Queue only shows messages addressed entirely to managed domains. Supply the returned revision for a single message action. Deliver requires deferred, delete requires hold. DNS returns draft suggestions. DKIM generates a missing key on the server. Inspect returns thresholds and a filter revision. Submit an empty disabled rule list to delete the Serverus filter. An active external postfilter blocks activation. Only mutations require Provider rights when licensing is enforced. Quarantine returns metadata for configured recipients. A release delivers the message and marks it as ham. Virus or unknown flags prevent release. Review uses the exact ID and revision. Reputation reads history with check=false. Setting check=true runs up to three DNSBL queries through the private configured resolver, limited to once per hour. This operation only needs mail-reputation.json. Use verify to compare public DNS with the suggested records. Queries use the configured DNS-over-HTTPS resolver, defaulting to dns.google. Results describe record matches only.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9654,6 +9676,25 @@
                     "required": [
                       "action",
                       "check"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "verify"
+                        ]
+                      },
+                      "domain": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "domain"
                     ],
                     "additionalProperties": false
                   }
@@ -10041,6 +10082,74 @@
                         "address",
                         "next",
                         "history"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "domain": {
+                          "type": "string"
+                        },
+                        "resolver": {
+                          "type": "string"
+                        },
+                        "dkim": {
+                          "type": "boolean"
+                        },
+                        "checks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "MX",
+                                  "SPF",
+                                  "DKIM",
+                                  "DMARC"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "expected": {
+                                "type": "string"
+                              },
+                              "actual": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "match",
+                                  "missing",
+                                  "different",
+                                  "multiple",
+                                  "unavailable"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "name",
+                              "expected",
+                              "actual",
+                              "state"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "domain",
+                        "resolver",
+                        "dkim",
+                        "checks"
                       ],
                       "additionalProperties": false
                     }
@@ -12319,6 +12428,848 @@
           }
         }
       }
+    },
+    "/mail/host": {
+      "get": {
+        "operationId": "getMailHost",
+        "summary": "Read the local Mailcow stack",
+        "description": "Owner only. Submit a task for preview, then submit it with the returned digest to start a background job. Poll GET for the latest job. Execution requires Linux, the Docker module and a dedicated host. Installation binds ports to loopback. A backup captures one managed mailbox up to 1 GiB. Restore checks its digest and imports into a new folder once.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "host": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tag": {
+                      "type": "string"
+                    },
+                    "supported": {
+                      "type": "boolean"
+                    },
+                    "job": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{32}$"
+                        },
+                        "task": {
+                          "$ref": "#/components/schemas/MailStackTask"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "working",
+                            "done",
+                            "failed"
+                          ]
+                        },
+                        "time": {
+                          "type": "integer"
+                        },
+                        "finished": {
+                          "type": "integer"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "result": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "ok": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "ok"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "checks": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "ok": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "ok"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "checks"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{32}$"
+                                },
+                                "bytes": {
+                                  "type": "integer"
+                                },
+                                "sha256": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{64}$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "bytes",
+                                "sha256"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "folder": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "folder"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "task",
+                        "state",
+                        "time"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "copies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "email": {
+                            "type": "string"
+                          },
+                          "bytes": {
+                            "type": "integer"
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "time": {
+                            "type": "integer"
+                          },
+                          "folder": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "host",
+                          "email",
+                          "bytes",
+                          "sha256",
+                          "time",
+                          "folder"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "host",
+                    "tag",
+                    "supported",
+                    "job",
+                    "copies"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "manageMailHost",
+        "summary": "Manage the local Mailcow stack",
+        "description": "Owner only. Submit a task for preview, then submit it with the returned digest to start a background job. Poll GET for the latest job. Execution requires Linux, the Docker module and a dedicated host. Installation binds ports to loopback. A backup captures one managed mailbox up to 1 GiB. Restore checks its digest and imports into a new folder once.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "digest": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "fresh": {
+                          "type": "boolean"
+                        },
+                        "sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$",
+                          "nullable": true
+                        },
+                        "tag": {
+                          "type": "string"
+                        },
+                        "supported": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "digest",
+                        "fresh",
+                        "sha256",
+                        "tag",
+                        "supported"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "$ref": "#/components/schemas/MailStackJob"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "task": {
+                        "$ref": "#/components/schemas/MailStackTask"
+                      }
+                    },
+                    "required": [
+                      "task"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "task": {
+                        "$ref": "#/components/schemas/MailStackTask"
+                      },
+                      "digest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "task",
+                      "digest"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mail/lists": {
+      "get": {
+        "operationId": "getMailLists",
+        "summary": "Read mailbox assignments and mailing lists",
+        "description": "Owner only. Link active mailboxes to named customers, publish managed aliases and review requests. Hiding a list or removing a link cancels pending requests and preserves current delivery targets.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "links": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "email": {
+                            "type": "string"
+                          },
+                          "username": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "email",
+                          "username"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "lists": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "alias": {
+                            "type": "integer"
+                          },
+                          "address": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "alias",
+                          "address"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "username": {
+                            "type": "string"
+                          },
+                          "site": {
+                            "type": "string"
+                          },
+                          "org": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "username",
+                          "site",
+                          "org"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "pending": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                          },
+                          "email": {
+                            "type": "string"
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "username": {
+                            "type": "string"
+                          },
+                          "created": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "email",
+                          "address",
+                          "username",
+                          "created"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "links",
+                    "lists",
+                    "members",
+                    "pending"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "manageMailLists",
+        "summary": "Manage mailbox assignments and mailing lists",
+        "description": "Owner only. Link active mailboxes to named customers, publish managed aliases and review requests. Hiding a list or removing a link cancels pending requests and preserves current delivery targets.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "assign"
+                        ]
+                      },
+                      "email": {
+                        "type": "string"
+                      },
+                      "username": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "email",
+                      "username"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "unassign"
+                        ]
+                      },
+                      "email": {
+                        "type": "string"
+                      },
+                      "username": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "email",
+                      "username"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "publish"
+                        ]
+                      },
+                      "alias": {
+                        "type": "integer"
+                      },
+                      "address": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "alias",
+                      "address"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "hide"
+                        ]
+                      },
+                      "alias": {
+                        "type": "integer"
+                      },
+                      "address": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "alias",
+                      "address"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "approve"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{32}$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "reject"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{32}$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mail/subscriptions": {
+      "get": {
+        "operationId": "getMailSubscriptions",
+        "summary": "Read personal subscriptions",
+        "description": "Named members only. Only assigned mailboxes and active, published addresses in their domain are visible. Requests require owner approval. Leave removes only the calling member's address. The last recipient cannot leave.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "subscriptions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "email": {
+                            "type": "string"
+                          },
+                          "alias": {
+                            "type": "integer"
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "pending": {
+                            "type": "boolean"
+                          },
+                          "subscribed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "email",
+                          "alias",
+                          "address",
+                          "pending",
+                          "subscribed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "subscriptions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "manageMailSubscriptions",
+        "summary": "Manage personal subscriptions",
+        "description": "Named members only. Only assigned mailboxes and active, published addresses in their domain are visible. Requests require owner approval. Leave removes only the calling member's address. The last recipient cannot leave.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "join"
+                        ]
+                      },
+                      "email": {
+                        "type": "string"
+                      },
+                      "alias": {
+                        "type": "integer"
+                      },
+                      "address": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "email",
+                      "alias",
+                      "address"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "cancel"
+                        ]
+                      },
+                      "email": {
+                        "type": "string"
+                      },
+                      "alias": {
+                        "type": "integer"
+                      },
+                      "address": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "email",
+                      "alias",
+                      "address"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "leave"
+                        ]
+                      },
+                      "email": {
+                        "type": "string"
+                      },
+                      "alias": {
+                        "type": "integer"
+                      },
+                      "address": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "email",
+                      "alias",
+                      "address"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -13936,6 +14887,197 @@
         "required": [
           "snapshot",
           "sha256"
+        ],
+        "additionalProperties": false
+      },
+      "MailStackTask": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "install",
+                  "stop",
+                  "check",
+                  "restartav"
+                ]
+              },
+              "host": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "host"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "backup"
+                ]
+              },
+              "host": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "host",
+              "email"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "restore"
+                ]
+              },
+              "host": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              }
+            },
+            "required": [
+              "action",
+              "host",
+              "email",
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "MailStackJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "task": {
+            "$ref": "#/components/schemas/MailStackTask"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "working",
+              "done",
+              "failed"
+            ]
+          },
+          "time": {
+            "type": "integer"
+          },
+          "finished": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "ok": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "ok"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "checks": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "ok": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "ok"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "checks"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{32}$"
+                  },
+                  "bytes": {
+                    "type": "integer"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "id",
+                  "bytes",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "folder": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "folder"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "task",
+          "state",
+          "time"
         ],
         "additionalProperties": false
       }
