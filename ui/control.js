@@ -120,7 +120,9 @@ window.serverusControl = ({
                tile('console', L.releaseConsole, 'ctl-shortcut', 'console') +
                tile('report', L.trafficReport, 'ctl-shortcut', 'chart')
              : '') +
-           (label === L.commsGroup ? tile('replica', L.zoneCopies, 'go', 'zones') : '') +
+           (label === L.commsGroup
+             ? tile('replica', L.zoneCopies, 'go', 'zones') + tile('ftps', 'FTPS', 'ctl-ftps', 'ftps')
+             : '') +
            (label === L.management ? tile('update', L.updatesNav, 'go', 'publisher') : ''),
        ),
      )
@@ -357,62 +359,60 @@ window.serverusControl = ({
     ${rules.baseline ? (rules.changes.length ? code('ctl-diff', rules.changes.join('\n')) : `<p>${L.noChanges}</p>`) : ''}
     <div class="buttons">${btn('ctl-baseline', L.baseline, 'shield-check')}</div></section></div></div>`
   }
-  const capabilities = (id) =>
-    ({
-      network: ['network', 'sockets', 'smart', 'mysql'],
-      mail: ['queue', 'exim', 'mail', 'clam'],
-      timers: ['cron', 'jobs', 'alerts'],
-      firewall: ['firewall', 'iptables', 'csf'],
-      web: ['web', 'apache', 'dns', 'zones'],
-    })[id]
+  const categories = [
+    ['network', L.connections, 'network', ['network', 'sockets']],
+    ['mail', L.mailQueue, 'queue', ['queue', 'exim', 'mail', 'clam']],
+    ['timers', L.timers, 'cron', ['cron', 'jobs', 'alerts']],
+    ['firewall', L.firewall, 'firewall', ['firewall', 'iptables', 'csf']],
+    ['web', L.webGroup, 'web', ['web', 'apache', 'dns', 'zones']],
+    ['data', L.dataGroup, 'databases', ['mysql', 'smart']],
+  ]
+  const capabilities = (id) => categories.find(([key]) => key === id)?.[3] || []
   function host() {
     if (!system) return btn('go', L.enableNow + ' · ' + L.monitor, 'activity', '', 'catalog')
     const s = system
-    const categories = [
-      ['network', L.connections, ['network', 'sockets', 'smart', 'mysql']],
-      ['mail', L.mailQueue, ['queue', 'exim', 'mail', 'clam']],
-      ['timers', L.timers, ['cron', 'jobs', 'alerts']],
-      ['firewall', L.firewall, ['firewall', 'iptables', 'csf']],
-      ['web', L.webGroup, ['web', 'apache', 'dns', 'zones']],
-    ]
-    return `<article class="box article"><h2>${esc(s.host)}</h2><p>${esc(s.os)} · ${esc(s.kernel)} · ${s.load.map((n) => n.toFixed(2)).join(' / ')}</p><p>${L.systemHelp}</p></article>
-      <div class="ctl-market">${categories
-        .filter(([id]) => capabilities(id).some((k) => s.reports.includes(k)))
-        .map(
-          ([id, text, keys]) =>
-            `<article class="box" id="diag-${id}"><h3>${text}</h3><div class="buttons">${
-              keys
-                .filter((k) => s.reports.includes(k))
-                .map((k) => btn('ctl-report', reports[k], 'terminal', '', k))
-                .join('') || L.unavailable
-            }</div></article>`,
-        )
-        .join('')}</div>
-      ${
-        s.units.length
-          ? `<section class="box article"><h2>systemd</h2>${s.units
-              .map(
-                (u) =>
-                  `<div class="ctl-unit"><b>${esc(u.name)}</b> · ${esc(u.active)} · ${esc(u.startup)}<div class="buttons">${btn('ctl-logs', L.eventLog, 'terminal', '', u.name)}${
-                    s.control
-                      ? [
-                          ['start', L.start],
-                          ['stop', L.stop],
-                          ['restart', L.rtRestart],
-                          ['enable', L.enableNow],
-                          ['disable', L.disableNow],
-                        ]
-                          .map(([action, text]) => btn('ctl-unit', text, '', '', action + ' ' + u.name))
-                          .join('')
-                      : ''
-                  }</div></div>`,
-              )
-              .join('')}</section>`
+    const uptime =
+      s.uptime == null
+        ? ''
+        : Math.floor(s.uptime / 3600) + ':' + String(Math.floor(s.uptime / 60) % 60).padStart(2, '0')
+    const stat = (title, value) => `<div><small>${title}</small><strong>${esc(value)}</strong></div>`
+    const cards = categories
+      .map(([id, text, key, keys]) => {
+        const enabled = keys.filter((k) => s.reports.includes(k))
+        if (!enabled.length) return ''
+        return `<article class="box diag-card" id="diag-${id}"><h3>${art(key)}<span>${text}</span></h3>
+        ${enabled.map((k) => `<button type="button" class="diag-link" data-action="ctl-report" data-name="${k}"><span>${esc(reports[k])}</span>${icon('chevron-right')}</button>`).join('')}</article>`
+      })
+      .join('')
+    const units = s.units
+      .map((u) => {
+        const actions = s.control
+          ? [
+              ['start', L.start],
+              ['stop', L.stop],
+              ['restart', L.rtRestart],
+              ['enable', L.enableNow],
+              ['disable', L.disableNow],
+            ]
+              .map(([op, text]) => btn('ctl-unit', text, null, '', op + ' ' + u.name))
+              .join('')
           : ''
-      }
-      ${s.interfaces?.length ? `<section class="box article"><h2>${L.traffic}</h2>${s.interfaces.map((i) => `<div class="ctl-unit"><b>${esc(i.name)}</b> · ↓ ${size(i.received)} · ↑ ${size(i.transmitted)}${i.rx == null ? '' : `<p>↓ ${size(i.rx)}/s · ↑ ${size(i.tx)}/s</p>`}</div>`).join('')}</section>` : ''}
-      <section id="diag-processes" class="box article"><h2>${L.processes} · ${s.count}</h2><div class="ctl-process"><b>PID</b><b>${L.processes}</b><b>CPU</b><b>RAM</b>
-      ${s.processes.map((p) => `<span>${p.pid}</span><b>${esc(p.name)}</b><span>${p.cpu.toFixed(1)}%</span><span>${size(p.memory)}</span>`).join('')}</div></section>`
+        return `<div class="ctl-unit"><div class="diag-unit"><b>${esc(u.name)}</b><span class="pill ${u.active === 'active' ? 'on' : ''}">${esc(u.active || '—')}</span><small>${esc(u.startup || '—')}</small></div>
+        <div class="buttons">${btn('ctl-logs', L.eventLog, 'terminal', '', u.name)}${actions}</div></div>`
+      })
+      .join('')
+    return `<div class="diagnostics">
+      <section class="box diag-overview">
+        <div class="diag-heading"><span class="badge">${icon('server')}</span><div><h2>${esc(s.host || '—')}</h2><small>${esc([s.os, s.kernel].filter(Boolean).join(' · '))}</small></div></div>
+        <div class="diag-stats">${stat(L.diagLoad, s.load.map((n) => n.toFixed(2)).join(' / '))}${uptime ? stat(L.uptime, uptime) : ''}${stat(L.processes, s.count)}</div>
+      </section>
+      ${cards ? `<div class="diag-cards">${cards}</div>` : ''}
+      ${units ? `<section class="box"><h2>systemd</h2>${units}</section>` : ''}
+      ${s.interfaces?.length ? `<section class="box"><h2>${L.traffic}</h2>${s.interfaces.map((i) => `<div class="ctl-unit"><b>${esc(i.name)}</b><span>↓ ${size(i.received)} · ↑ ${size(i.transmitted)}</span>${i.rx == null ? '' : `<span>↓ ${size(i.rx)}/s · ↑ ${size(i.tx)}/s</span>`}</div>`).join('')}</section>` : ''}
+      <section id="diag-processes" class="box"><h2>${L.processes} · ${s.count}</h2><div class="ctl-process"><b>PID</b><b>${L.processes}</b><b>CPU</b><b>RAM</b>
+      ${s.processes.map((p) => `<span>${p.pid}</span><b>${esc(p.name)}</b><span>${p.cpu.toFixed(1)}%</span><span>${size(p.memory)}</span>`).join('')}</div></section>
+      <p class="diag-help">${icon('info')}<span>${L.systemHelp}</span></p>
+    </div>`
   }
   async function action(a, n) {
     if (a === 'shortcut') {
@@ -589,6 +589,10 @@ window.serverusControl = ({
       if (rules.baseline && !confirm(L.baseline + ' · ' + selected + '?')) return
       await request('web/' + selected, { action: 'baseline', revision: rules.siteRevision }, 'PUT')
       return done()
+    }
+    if (a === 'ftps') {
+      await act('go', 'hosting')
+      return $('#ftps')?.scrollIntoView?.({ block: 'center' })
     }
     if (a === 'host') {
       await act('go', 'host')

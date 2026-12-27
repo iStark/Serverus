@@ -1,4 +1,4 @@
-# Hosting feature coverage in Serverus 0.20.0
+# Hosting feature coverage in Serverus 0.21.0
 
 This checklist tracks the 73 tasks visible in the reference [BrainyCP](https://brainycp.com/) section directory. The scope is that directory, including integrations that depend on a particular operating system. Other versions of BrainyCP may have additional functions.
 
@@ -87,7 +87,7 @@ Mailbox operations require a configured Mailcow API with access to the selected 
 | 48 | File manager | Available | Browse, edit, upload, download, copy, rename and delete static site files. Managed workspaces allow edits to existing public text files. |
 | 49 | SSH server | Partial | The SFTP deployment enforces public-key authentication and allows key replacement. Add separate SSH shell accounts, session audit and server policies. |
 | 50 | CRON | Partial | View available timers or crontab and schedule supported backups. Add scoped job creation, editing and execution history. |
-| 51 | FTP server | Partial | Inspect supported Linux FTP services and deploy SFTP separately. Add FTP and FTPS account, quota and TLS configuration. |
+| 51 | FTP server | Partial | Run explicit passive FTPS for versioned static sites. Issue expiring site credentials, enforce read or edit access and quotas, check certificate fingerprints and revoke accounts. Docker domains use SFTP. Third-party certificates and persistent FTPS service configuration remain open. Plaintext FTP is intentionally disabled. |
 | 52 | Web shell | Partial | Inspect a release in an owner-only read-only console with bounded sessions and command logging. Interactive OS shells and delegated customer terminals remain outside this scope. |
 
 ## Statistics

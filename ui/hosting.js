@@ -448,6 +448,88 @@ window.serverusHosting = ({
           .join(''),
     )
   }
+  let ft
+  function transfers() {
+    if (ft.error) return card('FTPS', note(esc(ft.error)), btn('refresh', L.retry, 'refresh-cw'))
+    const { enabled, server, address, accounts } = ft
+    const status = server
+      ? `<span class="pill on">${L.running}</span>`
+      : `<span class="pill">${L.stopped}</span>`
+    const endpoint = server ? address + ':' + server.port : address
+    const start = enabled
+      ? btn('hc-ft-start', L.start, 'circle-play', 'primary')
+      : btn('go', L.sharing, 'settings', '', 'catalog')
+    const rows = accounts
+      .map((a) =>
+        row(
+          'user-round',
+          a.username + ' · ' + a.site,
+          [
+            a.write ? L.editor : L.viewer,
+            L.ftUntil + ' ' + when(a.expires),
+            a.last ? L.ftLast + ' ' + when(a.last) : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          (a.expires <= Date.now() / 1000 ? `<span class="pill">${L.ftExpired}</span>` : '') +
+            btn('hc-ft-revoke', L.revoke, 'x', '', a.id),
+        ),
+      )
+      .join('')
+    const add = enabled && home().length ? plus('ft-create', L.ftAccount) : ''
+    return `<section class="box host-box ft-panel" id="ftps">
+      ${heading('FTPS', server ? btn('hc-ft-stop', L.stop, 'square') : start)}
+      <div class="ft-address">${status}<b>${esc(endpoint)}</b><span>FTP · AUTH TLS · PASV</span></div>
+      ${note(enabled ? L.ftHelp : L.sharingDisabled)}
+      ${
+        server
+          ? `<details><summary>${L.ftConnect}</summary>${note(L.ftTls)}${code(
+              'ft-fingerprint',
+              'SHA-256\n' +
+                server.fingerprint
+                  .match(/.{1,2}/g)
+                  .join(':')
+                  .toUpperCase(),
+            )}</details>`
+          : ''
+      }
+      <div class="box-title"><h3>${L.ftAccounts}</h3>${add}</div>
+      ${rows || note(home().length ? L.noItems : L.firstSite)}
+    </section>`
+  }
+  async function ftAction(op, n) {
+    if (op === 'start')
+      return form(
+        'ft-start',
+        L.start + ' · FTPS',
+        note(esc(ft.address) + ' · PASV 40000–40031') +
+          note(L.ftHelp) +
+          input('port', L.ftPort, 'type="number" min="1024" max="65535" value="2121"'),
+        L.start,
+      )
+    if (op === 'create')
+      return form(
+        'ft-create',
+        L.ftAccount,
+        options(
+          'site',
+          L.siteName,
+          home().map((p) => [p.name]),
+        ) +
+          slug('username', L.username) +
+          options('access', L.ftRights, [
+            ['read', L.viewer],
+            ['write', L.editor],
+          ]) +
+          input('days', L.ftDays, 'type="number" min="1" max="90" value="7"') +
+          note(L.ftScope),
+        L.create,
+      )
+    const account = ft.accounts.find((a) => a.id === n)
+    if (!window.confirm(op === 'stop' ? L.stop + ' FTPS?' : L.revoke + ' · ' + account.username + '?')) return
+    await request('ftps', op === 'stop' ? { action: 'stop' } : { action: 'revoke', id: n })
+    return done()
+  }
   function hosting() {
     const available = data.sites.some((s) => !domains.some((d) => d.site === s.site))
     return (
@@ -471,6 +553,7 @@ window.serverusHosting = ({
             ? btn('go', L.accounts, 'users', '', 'accounts')
             : '',
       ) +
+      transfers() +
       tlsCard() +
       card(
         L.manualDeploy,
@@ -595,6 +678,7 @@ window.serverusHosting = ({
   }
   async function act(a, n) {
     const op = a.slice(3)
+    if (op.startsWith('ft-')) return ftAction(op.slice(3), n)
     if (op === 'subscriptions') return showLists()
     if (op.startsWith('mx-')) {
       const { email, address, alias } = subscriptions[n]
@@ -896,6 +980,48 @@ window.serverusHosting = ({
   async function submit(form) {
     const action = form.getAttribute('id').slice(3)
     const v = Object.fromEntries(new FormData(form))
+    if (action === 'ft-start') {
+      await request('ftps', { action: 'start', address: ft.address, port: Number(v.port) })
+      await done()
+      document.getElementById('ftps')?.scrollIntoView?.({ block: 'center' })
+      return
+    }
+    if (action === 'ft-create') {
+      const created = await request('ftps', {
+        action: 'create',
+        site: v.site,
+        username: v.username,
+        days: Number(v.days),
+        write: v.access === 'write',
+      })
+      await done()
+      const access = ft.server ? ft.address + ':' + ft.server.port : L.stopped
+      return show(
+        'FTPS · ' + created.site,
+        note(demo ? L.demoNote : L.dbSecret) +
+          code(
+            'ft-credentials',
+            [
+              access,
+              L.username + ' · ' + created.username,
+              L.password + ' · ' + created.password,
+              L.ftUntil + ' ' + when(created.expires),
+            ].join('\n'),
+          ) +
+          (ft.server
+            ? note(L.ftTls) +
+              code(
+                'ft-pin',
+                'SHA-256\n' +
+                  ft.server.fingerprint
+                    .match(/.{1,2}/g)
+                    .join(':')
+                    .toUpperCase(),
+              )
+            : note(L.ftHelp)) +
+          btn('close', L.close),
+      )
+    }
     if (action.startsWith('t-')) return saveTenant(action.slice(2), v)
     if (action === 'tls') {
       const info = await request('tls', { action: 'check', site: v.site, daily: !!v.daily })
@@ -999,6 +1125,7 @@ window.serverusHosting = ({
     if (page === 'backups')
       archives = overview().modules?.snapshots ? await request('account-archives') : null
     if (page === 'hosting') {
+      ft = await request('ftps').catch((e) => ({ error: e.message }))
       const result = await request('hosting')
       domains = result.domains
       certificates = result.tls || {}

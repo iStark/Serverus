@@ -1,4 +1,4 @@
-# Serverus Local 0.20.0
+# Serverus Local 0.21.0
 
 Run PHP, Nginx, Apache or Node.js locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -10,9 +10,9 @@ Choose a build for your computer. Each wizard includes the panel and opens local
 
 | System | Installer | Open |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
-| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
-| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
 
 Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
 
@@ -21,20 +21,20 @@ Preview builds lack a publisher signature and Apple notarization. Your OS may bl
 **Windows x64, PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/install.ps1 | iex
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/install.ps1 | iex
 ```
 
 **Linux or macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/install.sh | sh
 ```
 
 Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
 
 The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
 
-For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.20.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
 
 ### Installation options
 
@@ -501,6 +501,20 @@ secret_access_key = REPLACE_WITH_SECRET
 
 Restrict the file to the service account (mode 0600 on Unix). Use a noninteractive configuration and grant access only to the intended bucket and prefix. Enter the bucket name in the panel. Each upload gets a unique key under `serverus/<instance>/<site>/`. Download a local or S3 copy from history to check its recorded digest, then use **Restore** to publish it. Keep independent copies of the profile and recovery credentials.
 
+## Connect to a static site over FTPS
+
+Open **All sections → FTPS** or **Domains, SFTP & FTPS** in the owner panel. Use FTPS for files shown by the built-in static site file manager. Docker hosting keeps its PHP files in separate volumes and uses SFTP with SSH keys.
+
+1. Enable **Client access** in the module store and create a static site. Start FTPS on an unused port, such as 2121. Review the displayed IPv4 address first. Only the owner can start the listener or issue credentials.
+2. Select **New FTPS account**. Pick one site, an unused login, viewer or file editor rights, and an expiry of 1–90 days. Copy the generated password immediately. Grant editor access only to someone authorized to change published content.
+3. In the FTP client select [explicit FTP over TLS](https://www.rfc-editor.org/rfc/rfc4217), passive mode and TLS session reuse for data connections. Use the displayed address and port. Compare the certificate's SHA-256 fingerprint with **Connection and certificate** over a trusted channel before sending the password. Plaintext logins, clear data transfers and active mode are disabled.
+4. The FTP root is the selected site. Binary downloads, uploads, listings, directory navigation, rename and deletion operate on its current release. Empty folders exist for the session. A stored file makes its parent folders persistent. Uploads create a new revision. If another edit wins, refresh and check the file before retrying. A site must keep its root `index.html`. Each version is limited to 1,000 files and 16 MiB. Organization quotas also apply.
+5. Revoke individual logins under **FTPS accounts**. Access is checked again for file operations and upload commits. Changing the customer allocation or deleting the site removes its accounts. **Stop** disconnects clients and keeps issued accounts until expiry or revocation.
+
+FTPS starts only on request and listens on `127.0.0.1` by default. Each start creates a fresh self-signed certificate. After restarting Serverus, start FTPS again and verify the new fingerprint. To use a private network, explicitly set `SERVERUS_FTPS_BIND` to an IPv4 address assigned to the host before launching Serverus. Restrict access to trusted clients on the control port and passive TCP ports 40000–40031. Keep the owner panel private. Wildcard binds, NAT address translation, third-party certificate import and automatic FTPS startup are outside this release.
+
+The owner API at `GET /api/v1/ftps` lists the address, listener state, certificate fingerprint and accounts. Use `POST /api/v1/ftps` for `start`, `stop`, `create` and `revoke`. See [OpenAPI](openapi.json) for the request bodies. Keep the one-time password out of logs.
+
 ## Hosting isolation and quotas
 
 Open **Isolation and quotas** as the owner. Create a plan in Billing if needed. Use the settings button on a plan to set the current static file count allowed per organization. Zero disables this extra limit. Existing site and storage quotas still apply. The customer list shows file usage. Counts include files in current static versions and exclude retained backups. Assignment, uploads, edits, Git publication, restore and rollback must fit the plan. These checks take effect immediately.
@@ -532,7 +546,7 @@ The [REST API](openapi.json) documents `GET /api/v1/tenancy` and the revision re
 
 This optional preview generates deployment files for a separate Linux host. It uses a Caddy gateway and a separate Nginx server, PHP-FPM process pool, SFTP service and data volume per site. The PHP container reads the public files through a read-only mount and uses an internal network. Static uploads remain in SQLite. They never run as PHP.
 
-1. Assign a site under **Customers**. Open **Domains & SFTP → Add domain** and enter a hostname you control, the server IPv4 address, an unused SFTP port above 1023 and the customer's OpenSSH Ed25519 **public** key. Keep private keys outside Serverus.
+1. Assign a site under **Customers**. Open **Domains, SFTP & FTPS → Add domain** and enter a hostname you control, the server IPv4 address, an unused SFTP port above 1023 and the customer's OpenSSH Ed25519 **public** key. Keep private keys outside Serverus.
 2. Download **DNS** and apply the A records at your DNS provider. Use **Check DNS** to compare addresses returned by the local resolver. Check any AAAA records separately. DNS records alone do not identify the domain owner.
 3. Download **Docker Compose**. Copy `compose.yaml` to a dedicated directory on the intended Linux host. The file is JSON, a valid YAML subset. Use a current Docker Compose plugin supporting inline config content. Review the images, public ports, resource limits and firewall rules. Pin trusted image digests before production use.
 4. After confirming the deployment target, validate the configuration and bring it up. Caddy requests certificates from Let's Encrypt for the configured domains. The gateway needs public reachability on TCP ports 80 and 443. Limit the SFTP ports to authorized clients.
@@ -549,7 +563,7 @@ Re-export and reconcile changes on the deployment host. Removing a local domain 
 
 ### Deploy from the Linux panel
 
-On the target Linux host, enable **Docker** and Linux deployment under **Module store**. Complete steps 1 and 2 above. Make sure the service account can access the intended local Docker engine and a recent Compose plugin. In the owner's panel open **Domains & SFTP → Review deployment**. Review all domains, port bindings, images, DNS records and the Compose project name. **Deploy on Linux** validates and applies that configuration for the whole profile. Changes to the reviewed configuration require a fresh review.
+On the target Linux host, enable **Docker** and Linux deployment under **Module store**. Complete steps 1 and 2 above. Make sure the service account can access the intended local Docker engine and a recent Compose plugin. In the owner's panel open **Domains, SFTP & FTPS → Review deployment**. Review all domains, port bindings, images, DNS records and the Compose project name. **Deploy on Linux** validates and applies that configuration for the whole profile. Changes to the reviewed configuration require a fresh review.
 
 The panel runs Compose with a startup wait. Verify DNS, certificates, SSH host keys and the external site separately. A failed run can leave running resources. Inspect them using `docker compose -p <project> ps` with the displayed name. Old services and volumes are never automatically pruned. The managed project is separate from a manual export. Plan data migration and resolve port conflicts before switching. The node bridge does not grant deployment rights. Windows and macOS can preview the configuration and export it for Linux.
 
@@ -615,13 +629,13 @@ Example `cloudflare.json` with a token scoped to DNS access for one zone:
 {"zone":"REPLACE_WITH_ZONE_ID","token":"REPLACE_WITH_API_TOKEN"}
 ```
 
-Open **Domains & SFTP → Cloudflare DNS**. Review the previous IPv4 address and the requested one before confirming. The panel [lists records](https://developers.cloudflare.com/api/dns/records/methods/list/) again and rejects a stale preview. It can create or update a single DNS-only A record. Multiple or proxied A records require manual review. Use **DNS zones** for batches.
+Open **Domains, SFTP & FTPS → Cloudflare DNS**. Review the previous IPv4 address and the requested one before confirming. The panel [lists records](https://developers.cloudflare.com/api/dns/records/methods/list/) again and rejects a stale preview. It can create or update a single DNS-only A record. Multiple or proxied A records require manual review. Use **DNS zones** for batches.
 
 Open **DNS zones → Cloudflare** on a saved draft. The token must allow zone details, DNS reads and DNS writes for the exact zone. Review the proposed A, AAAA, CNAME, MX and TXT records before confirming a [Cloudflare batch](https://developers.cloudflare.com/dns/manage-dns-records/how-to/batch-record-changes/). Only wholly absent record sets are created. A proxy, conflicting record, partial set or incompatible TTL prevents publication. Use TTLs of 60 to 86400 seconds. The apex NS stays with the provider. Handle delegated subdomains manually. Only zones with at most 1,000 remote records are supported. The panel checks the draft and remote state again before sending and reads records back afterwards. If verification fails, inspect Cloudflare before retrying. Other writers can change records during a request. DNS propagation is separate from API verification.
 
 ### Origin certificate checks
 
-Open **Domains & SFTP → Origin certificates**. Install [OpenSSL 3](https://docs.openssl.org/3.0/man1/openssl-s_client/) on the panel service's PATH with a configured CA trust store. Choose **Check TLS** to verify the configured domain on its origin IPv4 address at port 443. Enable **Daily check** to repeat the check while the panel runs. A verified result shows the expiry and SHA-256 fingerprint. The warning window is 30 days. A failed result can indicate an unavailable origin, invalid chain, wrong hostname or missing tool. Named users see their own site's latest result. A check neither replaces certificates nor inspects a CDN edge. Caddy manages issuance for a deployed stack.
+Open **Domains, SFTP & FTPS → Origin certificates**. Install [OpenSSL 3](https://docs.openssl.org/3.0/man1/openssl-s_client/) on the panel service's PATH with a configured CA trust store. Choose **Check TLS** to verify the configured domain on its origin IPv4 address at port 443. Enable **Daily check** to repeat the check while the panel runs. A verified result shows the expiry and SHA-256 fingerprint. The warning window is 30 days. A failed result can indicate an unavailable origin, invalid chain, wrong hostname or missing tool. Named users see their own site's latest result. A check neither replaces certificates nor inspects a CDN edge. Caddy manages issuance for a deployed stack.
 
 ## DNS zones and host diagnostics
 
@@ -636,7 +650,7 @@ Open **Domains & SFTP → Origin certificates**. Install [OpenSSL 3](https://doc
 
 The primary stores a digest of the zone key. The receiving profile stores the key to pull future versions. Protect both profiles. Revoking the grant or deleting the primary draft stops new transfers. The last received copy remains available. Removing a replica or disconnecting its peer deletes the local copy. Export it first if needed.
 
-**Server diagnostics** requires monitoring. Processes, load and network statistics depend on the host. Reports run fixed local commands when their tools are installed. Access can still be denied by the OS. Logs and network addresses may contain sensitive data. On Linux, supported systemd services can be started, stopped, restarted, enabled or disabled with explicit confirmation when `SERVERUS_SERVICE_CONTROL=1`. This option is off by default. Keep the owner panel private and use narrowly scoped host privileges.
+Open **Diagnostics** in the sidebar to see the server summary, report categories, service states, network counters and processes. Each report has its own row. Enable monitoring first. Processes, load and network statistics depend on the host. Reports run fixed local commands when their tools are installed. Access can still be denied by the OS. Logs and network addresses may contain sensitive data. On Linux, supported systemd services can be started, stopped, restarted, enabled or disabled with explicit confirmation when `SERVERUS_SERVICE_CONTROL=1`. This option is off by default. Keep the owner panel private and use narrowly scoped host privileges.
 
 ## Node status and local AI
 

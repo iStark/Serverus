@@ -79,7 +79,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   const small = (a, t, i, name = '') =>
     `<button type="button" title="${t}" aria-label="${t}" class="square" data-action="${a}" data-name="${esc(name)}">${icon(i)}</button>`
   const nav = (key, label) =>
-    `<button type="button" data-action="go" data-name="${key}" class="${key === current ? 'selected' : ''}">${icon(pages[key][0])}${label || pages[key][1]}</button>`
+    `<button type="button" data-action="go" data-name="${key}" class="${key === current ? 'selected' : ''}" ${key === current ? 'aria-current="page"' : ''} title="${esc(pages[key][1])}">${icon(pages[key][0])}<span>${label || pages[key][1]}</span></button>`
   const when = (stamp) =>
     new Date(stamp * 1000).toLocaleString(locale, {
       day: 'numeric',
@@ -387,7 +387,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     if (dockerError)
       return `<div class="box empty">${icon('container')}<h3>${L.dockerOffline}</h3><p>${L.dockerOfflineHelp}</p>${btn('refresh', L.retry, 'refresh-cw')}
     <a class="inline" href="https://docs.docker.com/get-docker/" target="_blank" rel="noopener noreferrer">${L.getDocker} ${icon('external-link')}</a>
-    <details><summary>${L.dockerResponse}</summary><pre>${esc(dockerError)}</pre></details></div>${current==='databases'?features.sqlQueue():''}`
+    <details><summary>${L.dockerResponse}</summary><pre>${esc(dockerError)}</pre></details></div>${current === 'databases' ? features.sqlQueue() : ''}`
     if (!containers) return `<div class="box note">${L.dockerConnecting}</div>`
     if (current === 'databases') return features.databases(containers)
     const web = containers.filter(
@@ -605,10 +605,11 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     const member = overview.identity
     const title = client && current === 'home' ? L.myHosting : pages[current][1]
     document.title = title + ' — Serverus' + (demo ? ' · ' + L.demo : '')
+    const navTop = $('aside nav')?.scrollTop || 0
     shell.innerHTML = `<aside>${logo}
     <div class="node">${icon('monitor')}<div><b>${client ? L.mini : 'Serverus ' + ops.edition()}</b><small>${client ? esc(member ? member.org + ' / ' + member.username : overview.scope) : esc({ windows: 'Windows', linux: 'Linux', macos: 'macOS' }[overview.os] || overview.os)}</small></div><span></span></div>
     <nav>${nav('home')}${!client ? nav('sections') : ''}${canSee('monitor') ? nav('monitor') : ''}${nav('sites')}${nav('files')}${!client ? nav('git') : ''}${canSee('cloud') ? nav('cloud') : ''}${canSee('gpu') ? nav('gpu') : ''}${canSee('environments') ? nav('environments') : ''}${canSee('docker') ? nav('databases') + nav('docker') : ''}${canSee('nodes') ? nav('nodes') : ''}${nav('log')}
-      ${!client ? `<h4>${L.management}</h4>${nav('accounts')}${nav('onboarding')}${nav('billing')}${nav('services')}${canSee('proxmox') ? nav('proxmox') : ''}${nav('hosting')}${nav('isolation')}${nav('addresses')}${nav('zones')}${nav('backups')}${nav('apps')}${nav('mail')}${nav('catalog')}${nav('assistant')}${nav('api')}${nav('host')}${nav('settings')}` : canSee('services') ? nav('services') : ''}${canSee('security') ? nav('security') : ''}</nav>
+      ${!client ? `<h4>${L.management}</h4>${nav('accounts')}${nav('onboarding')}${nav('billing')}${nav('services')}${canSee('proxmox') ? nav('proxmox') : ''}${nav('hosting')}${nav('isolation')}${nav('addresses')}${nav('zones')}${nav('backups')}${nav('apps')}${nav('mail')}${nav('catalog')}${nav('assistant')}${nav('api')}${nav('host', L.diagNav)}${nav('settings')}` : canSee('services') ? nav('services') : ''}${canSee('security') ? nav('security') : ''}</nav>
     <div class="aside-foot">${demo && !client && document.documentElement.hasAttribute('data-provider') ? `<a href="../provider/">${icon('network')} ${L.providerDemo}</a>` : ''}${demo ? `<a href="../">${icon('arrow-left')} ${L.backToSite}</a>` : btn('logout', L.logout, 'log-out')}<small>Serverus v${esc(overview.version)}</small></div>
     </aside>
     <div class="workspace">
@@ -631,6 +632,14 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         ${{ isolation: hosted.isolation, addresses: hosted.addresses, sections: control.sections, git: control.git, host: control.host, web: control.web, zones: control.zones, apps: commercial.render, mail: commercial.render, onboarding: commercial.render, publisher: commercial.render, cloud: workspace.cloud, gpu: workspace.gpu, security: workspace.security, services: services.services, assistant: services.assistant, catalog: () => '<div class="buttons app-tabs">' + btn('go', L.appsNav, 'blocks', '', 'apps') + btn('go', L.licenseNav, 'shield-check', '', 'publisher') + '</div>' + control.market() + ops.catalog(), monitor: ops.metrics, proxmox: ops.virtual, accounts: hosted.accounts, billing: hosted.billing, hosting: () => hosted.hosting() + services.dns() + ops.deploy(), backups: () => hosted.backups() + ops.schedule(), home, files: features.files, nodes: () => services.nodes() + features.nodes(), databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: () => dockerPage() + services.setup(), api: apiPage, settings }[current]()}
       </main>
     </div><button class="shade" data-action="menu" aria-label="${L.closeMenu}"></button>`
+    const menu = $('aside nav')
+    menu.scrollTop = navTop
+    const active = menu.querySelector('.selected')
+    if (
+      active &&
+      (active.offsetTop < navTop || active.offsetTop + active.offsetHeight > navTop + menu.clientHeight)
+    )
+      menu.scrollTop = active.offsetTop - (menu.clientHeight - active.offsetHeight) / 2
     if (current === 'api' && enabled('mcp')) config()
     if (current === 'files' && $('#source-code') && window.serverusCode && window.ResizeObserver)
       stopEditor = window.serverusCode($('#source-code'), $('.file-head b').textContent, L, () =>
@@ -927,8 +936,8 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     busy = true
     target.disabled = true
     try {
-      if(target.dataset.action==='fx-sql-less'){
-        if($('#sql-columns').children.length>1)target.closest('.sql-column')?.remove()
+      if (target.dataset.action === 'fx-sql-less') {
+        if ($('#sql-columns').children.length > 1) target.closest('.sql-column')?.remove()
         return
       }
       if (target.dataset.action === 'ctl-delrow') {

@@ -120,6 +120,8 @@
   justify-content: space-between;
 }
 .ctl-market .box .buttons {
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: auto;
   padding-top: 16px;
 }
@@ -142,6 +144,196 @@
 .ctl-title {
   margin: 26px 0 0;
 }
+.ft-panel .box-title,
+.ft-address {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+.ft-panel {
+  scroll-margin-top: 85px;
+  overflow-wrap: anywhere;
+}
+.ft-panel .box-title:not(:first-child) {
+  margin-top: 24px;
+}
+.ft-address {
+  font-size: 15px;
+}
+.ft-address span:last-child {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ft-panel details {
+  margin: 14px 0;
+}
+.ft-panel summary {
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+  color: var(--accent);
+}
+#ft-fingerprint,
+#ft-pin,
+#ft-credentials {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .ft-panel .host-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ft-panel .host-row .tools {
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+}
+.diagnostics {
+  display: grid;
+  gap: 18px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.diagnostics .box {
+  margin: 0;
+  scroll-margin-top: 85px;
+}
+.diag-overview,
+.diag-heading,
+.diag-stats,
+.diag-card h3,
+.diag-link,
+.diag-unit,
+.diag-help,
+.diagnostics .ctl-unit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.diag-overview,
+.diagnostics .ctl-unit {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.diag-stats,
+.diag-unit,
+.diagnostics .buttons {
+  flex-wrap: wrap;
+}
+.diag-stats {
+  gap: 16px 34px;
+  font-variant-numeric: tabular-nums;
+}
+.diag-stats strong {
+  display: block;
+  margin-top: 5px;
+  font-weight: 600;
+}
+.diag-heading > div {
+  min-width: 0;
+}
+.diag-heading .badge {
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+}
+.diag-cards {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.diagnostics .diag-card {
+  padding: 18px 22px 14px;
+}
+.diag-card h3 {
+  font-size: 17px;
+  min-height: 48px;
+  margin-bottom: 12px;
+  line-height: 1.3;
+}
+.diag-card .section-art {
+  width: 46px;
+  height: 46px;
+}
+.diag-link {
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+  background: none;
+  width: 100%;
+  color: var(--text);
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: start;
+  padding: 11px 0;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.diag-link .icon {
+  color: var(--muted);
+}
+.diag-link:hover,
+.diag-link:focus-visible,
+.diag-link:hover .icon {
+  color: var(--accent);
+}
+.diagnostics .buttons {
+  gap: 6px;
+}
+.diagnostics .buttons .btn {
+  white-space: normal;
+  min-width: 0;
+}
+.diagnostics .ctl-unit {
+  font-size: 14px;
+}
+.diagnostics .ctl-unit:last-child {
+  padding-bottom: 0;
+}
+.diagnostics h2 + .ctl-unit,
+.diagnostics .ctl-process {
+  margin-top: 16px;
+}
+.diag-unit small {
+  margin: 0;
+}
+.diag-help {
+  font-size: 14px;
+  color: var(--muted);
+  align-items: baseline;
+  line-height: 1.6;
+}
+@media (max-width: 1220px) {
+  .diag-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .diag-cards,
+  .diagnostics {
+    gap: 12px;
+  }
+  .diag-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .diag-stats {
+    width: 100%;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+    gap: 12px 20px;
+  }
+  .diag-stats strong {
+    font-size: 14px;
+  }
+  .diagnostics .diag-card {
+    padding: 14px 18px 8px;
+  }
+  .diag-card h3 {
+    margin-bottom: 6px;
+  }
+}
 .ctl-unit {
   border-top: 1px solid var(--line);
   padding: 14px 0;
@@ -152,6 +344,15 @@
   gap: 12px 20px;
   font-variant-numeric: tabular-nums;
   font-size: 14px;
+}
+@media (max-width: 520px) {
+  .diag-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .diag-stats > div:first-child {
+    grid-column: 1 / -1;
+  }
 }
 #ctl-web textarea {
   min-height: 76px;

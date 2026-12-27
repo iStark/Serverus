@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.20.0',
+    version: '0.21.0',
     scope: null,
     containers: [
       {
@@ -63,7 +63,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.20.0'
+  db.version = '0.21.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -392,6 +392,7 @@ function simulate(path, body) {
       host: 'demo-01',
       interfaces: [{ name: 'eth0', received: 349182718, transmitted: 5192336456, rx: 512000, tx: 1123456 }],
       kernel: '6.8',
+      uptime: 102120,
       load: [0.43, 0.28, 0.11],
       count: 3,
       control: false,
@@ -455,6 +456,36 @@ function simulate(path, body) {
       })
     } else if (body.action === 'remove') db.cms = rows.filter((i) => i !== instance)
     else instance.state = body.action === 'stop' ? 'stopped' : 'running'
+    save()
+    return { ok: true }
+  }
+  if (area === 'ftps') {
+    if (scope) throw Error(L.ownerOnly)
+    const ft = (db.ftps ??= { address: '127.0.0.1', server: null, accounts: [] })
+    ft.enabled = db.modules.sharing
+    if (!body) return ft
+    const { action, port, username, site, write, days, id } = body
+    if (!ft.enabled && ['start', 'create'].includes(action)) throw Error(L.sharingDisabled)
+    if (action === 'start') {
+      if (port >= 40000 && port <= 40031) throw Error(L.ftAddress)
+      ft.server = { port, fingerprint: 'f17c2de8'.repeat(8) }
+    }
+    if (action === 'stop') ft.server = null
+    if (action === 'revoke') ft.accounts = ft.accounts.filter((a) => a.id !== id)
+    if (action === 'create') {
+      if (ft.accounts.some((a) => a.username === username)) throw Error(L.ftInvalid)
+      const entry = {
+        id: String(Date.now()),
+        site,
+        username,
+        write: write ? 1 : 0,
+        expires: Math.floor(Date.now() / 1000) + 86400 * days,
+        last: null,
+      }
+      ft.accounts.push(entry)
+      save()
+      return { ...entry, password: 'demo-only' }
+    }
     save()
     return { ok: true }
   }
@@ -1647,7 +1678,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.20.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.21.0', os: 'Linux' }
   }
 
   if (area === 'runtime' && name === 'install') {
@@ -1732,6 +1763,7 @@ function simulate(path, body) {
   if (area === 'modules') {
     db.profile.revision++
     db.modules[name] = body.enabled
+    if (name === 'sharing' && !body.enabled && db.ftps) db.ftps.server = null
     if (name === 'environments' && !body.enabled) db.dev.forEach((s) => (s.running = false))
     save()
     return { ok: true }
