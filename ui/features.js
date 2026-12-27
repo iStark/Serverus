@@ -429,9 +429,26 @@ window.serverusFeatures = ({
         report = await nodeApi('inspect', { name: n })
         return render()
       }
-      case 'fx-disconnect':
+      case 'fx-disconnect': {
+        const copies = (await request('replicas')).copies.filter((r) => r.peer === n)
+        if (
+          copies.length &&
+          !window.confirm(
+            L.disconnect +
+              ' · ' +
+              n +
+              '?\n' +
+              L.delete +
+              ' · ' +
+              L.zoneCopies +
+              '\n' +
+              copies.map((r) => r.name).join('\n'),
+          )
+        )
+          return
         await nodeApi('disconnect', { name: n })
         return done()
+      }
       case 'fx-start':
       case 'fx-stop':
       case 'fx-rollback':

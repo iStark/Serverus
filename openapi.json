@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.15.0",
+    "version": "0.16.0",
     "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders. Owner setup and member links expire upon TOTP enrollment. Use the resulting session bearer for browser access. The local OS owner session remains available for CLI and MCP. The optional client portal listens on a separate loopback port behind HTTPS. Send browser requests to the configured HTTPS origin. It only accepts named members and offers a subset of the local API. An invitation authorizes TOTP enrollment only on that listener."
   },
   "servers": [
@@ -144,6 +144,37 @@
                         },
                         "limits": {
                           "$ref": "#/components/schemas/HostingLimits"
+                        },
+                        "app": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "wordpress",
+                                "joomla"
+                              ]
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "pending",
+                                "running",
+                                "stopped",
+                                "failed"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "kind",
+                            "state"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -2018,7 +2049,7 @@
       "post": {
         "operationId": "bridge",
         "summary": "Receive a site operation from a linked panel",
-        "description": "Accepts only an active node grant through the loopback interface. The Host header must identify the target panel. Only new sites can be published, regardless of the replace flag.",
+        "description": "Accepts only an active node grant through the loopback interface. The Host header must identify the target panel. Only new sites can be published, regardless of the replace flag. Zone transfers also require a persistent agent grant and the separate zone key.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2112,6 +2143,30 @@
                       "upload"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "zone"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "token": {
+                        "type": "string",
+                        "pattern": "^svzone-[0-9a-f]{32}$"
+                      }
+                    },
+                    "required": [
+                      "operation",
+                      "name",
+                      "token"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
               }
@@ -2124,7 +2179,67 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NodeReport"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/NodeReport"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "revision": {
+                          "type": "integer"
+                        },
+                        "records": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "host": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "A",
+                                  "AAAA",
+                                  "CNAME",
+                                  "NS",
+                                  "MX",
+                                  "TXT"
+                                ]
+                              },
+                              "ttl": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 604800
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "host",
+                              "type",
+                              "ttl",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "minItems": 1,
+                          "maxItems": 500
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "revision",
+                        "records"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
                 }
               }
             }
@@ -5894,6 +6009,14 @@
                           },
                           "created": {
                             "type": "integer"
+                          },
+                          "site": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "org": {
+                            "type": "string",
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -5902,14 +6025,36 @@
                           "port",
                           "state",
                           "project",
-                          "created"
+                          "created",
+                          "site",
+                          "org"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "customers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "site": {
+                            "type": "string"
+                          },
+                          "org": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "site",
+                          "org"
                         ],
                         "additionalProperties": false
                       }
                     }
                   },
                   "required": [
-                    "instances"
+                    "instances",
+                    "customers"
                   ],
                   "additionalProperties": false
                 }
@@ -5936,7 +6081,7 @@
       "post": {
         "operationId": "manageApplication",
         "summary": "Install or manage a CMS and its database",
-        "description": "Owner only. Requires local Docker Compose. Complete setup in the browser. Removal keeps named volumes.",
+        "description": "Owner only. Requires local Docker Compose. Complete setup in the browser. Removal keeps named volumes. Supply customer on install to attach a Provider CMS to one allocated site. The owner controls the stack. Remove it before cancelling or detaching the allocation.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5962,6 +6107,22 @@
                           "wordpress",
                           "joomla"
                         ]
+                      },
+                      "customer": {
+                        "type": "object",
+                        "properties": {
+                          "site": {
+                            "type": "string"
+                          },
+                          "org": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "site",
+                          "org"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -9837,6 +9998,666 @@
           },
           "422": {
             "description": "Invalid JSON structure"
+          }
+        }
+      }
+    },
+    "/reports/{name}/{days}": {
+      "get": {
+        "operationId": "getSiteReport",
+        "summary": "Read static site traffic by UTC interval",
+        "description": "Owner only. Use 1 for 24 hourly buckets, or 7, 30 or 90 for daily buckets. Includes the in-progress interval. Counts responses on the embedded listener. Hits count HTTP 304 responses.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "site": {
+                      "type": "string"
+                    },
+                    "step": {
+                      "type": "integer"
+                    },
+                    "buckets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "start": {
+                            "type": "integer"
+                          },
+                          "requests": {
+                            "type": "integer"
+                          },
+                          "bytes": {
+                            "type": "integer"
+                          },
+                          "errors": {
+                            "type": "integer"
+                          },
+                          "hits": {
+                            "type": "integer"
+                          },
+                          "secure": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "start",
+                          "requests",
+                          "bytes",
+                          "errors",
+                          "hits",
+                          "secure"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "site",
+                    "step",
+                    "buckets"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid operation, insufficient permission or stale state"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "days",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1,
+                7,
+                30,
+                90
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/waf/{name}": {
+      "get": {
+        "operationId": "getWafDraft",
+        "summary": "Read an Apache ModSecurity draft",
+        "description": "Owner only. Include inside a VirtualHost after OWASP CRS. Save checks the current revision. No live Apache changes.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "blocking": {
+                      "type": "boolean"
+                    },
+                    "exclusions": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 900000,
+                        "maximum": 999999
+                      },
+                      "maxItems": 32,
+                      "uniqueItems": true
+                    },
+                    "config": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "blocking",
+                    "exclusions",
+                    "config"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid operation, insufficient permission or stale state"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "putWafDraft",
+        "summary": "Save an Apache ModSecurity draft",
+        "description": "Owner only. Include inside a VirtualHost after OWASP CRS. Save checks the current revision. No live Apache changes.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "blocking": {
+                      "type": "boolean"
+                    },
+                    "exclusions": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 900000,
+                        "maximum": 999999
+                      },
+                      "maxItems": 32,
+                      "uniqueItems": true
+                    },
+                    "config": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "blocking",
+                    "exclusions",
+                    "config"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid operation, insufficient permission or stale state"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "blocking": {
+                    "type": "boolean"
+                  },
+                  "exclusions": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 900000,
+                      "maximum": 999999
+                    },
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "revision",
+                  "blocking",
+                  "exclusions"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/terminal/{name}": {
+      "post": {
+        "operationId": "releaseConsole",
+        "summary": "Inspect immutable site files in a read-only console",
+        "description": "Owner only. One session per site for 10 minutes or 100 commands. Opening a session replaces the old one. Supports help, pwd, ls, cd, cat, wc, sha256 and exit. Never runs OS commands.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "session": {
+                          "type": "string"
+                        },
+                        "cwd": {
+                          "type": "string"
+                        },
+                        "output": {
+                          "type": "string"
+                        },
+                        "remaining": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "session",
+                        "cwd",
+                        "output",
+                        "remaining"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "closed": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "closed"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid operation, insufficient permission or stale state"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "open"
+                        ]
+                      },
+                      "revision": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "revision"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "run"
+                        ]
+                      },
+                      "session": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "string",
+                        "maxLength": 540
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "session",
+                      "line"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "close"
+                        ]
+                      },
+                      "session": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "session"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/replicas": {
+      "get": {
+        "operationId": "listDnsCopies",
+        "summary": "List DNS grants and read-only copies",
+        "description": "Owner only. A copy includes the last validated BIND export and synchronization time.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "exports": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "peers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "copies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "peer": {
+                            "type": "string"
+                          },
+                          "revision": {
+                            "type": "integer"
+                          },
+                          "stamp": {
+                            "type": "integer"
+                          },
+                          "bind": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "peer",
+                          "revision",
+                          "stamp",
+                          "bind"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "exports",
+                    "peers",
+                    "copies"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid operation, insufficient permission or stale state"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      },
+      "post": {
+        "operationId": "updateDnsCopies",
+        "summary": "Authorize or pull a DNS zone snapshot",
+        "description": "Owner only. Grant rotates a zone key. Join requires a persistent peer and the primary zone key. Sync requires the local copy revision. Revoke stops new transfers and keeps existing snapshots. Removing a peer removes its copies.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Success"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "revision": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "revision"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "token": {
+                          "type": "string",
+                          "pattern": "^svzone-[0-9a-f]{32}$"
+                        }
+                      },
+                      "required": [
+                        "token"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid operation, insufficient permission or stale state"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "grant"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name",
+                      "revision"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "revoke"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name",
+                      "revision"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "sync"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name",
+                      "revision"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "remove"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name",
+                      "revision"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "join"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "peer": {
+                        "type": "string"
+                      },
+                      "token": {
+                        "type": "string",
+                        "pattern": "^svzone-[0-9a-f]{32}$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "name",
+                      "peer",
+                      "token"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
           }
         }
       }

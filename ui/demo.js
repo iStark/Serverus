@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.15.0',
+    version: '0.16.0',
     scope: null,
     containers: [
       {
@@ -42,17 +42,157 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.15.0'
+  db.version = '0.16.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
   const L = window.demoStrings
-  if (scope && ['git', 'workspace', 'extensions', 'web', 'host', 'zones'].includes(area))
+  if (
+    scope &&
+    [
+      'git',
+      'workspace',
+      'extensions',
+      'web',
+      'host',
+      'zones',
+      'replicas',
+      'terminal',
+      'reports',
+      'waf',
+    ].includes(area)
+  )
     throw Error(L.ownerOnly)
+  if (area === 'reports') {
+    const hourly = action === '1',
+      count = hourly ? 24 : +action,
+      step = hourly ? 3600 : 86400
+    const site = db.projects.find((s) => s.name === name)
+    const now = Math.floor(Date.now() / 1000 / step)
+    const buckets = Array.from({ length: count }, (_, i) => {
+      const t = now - count + 1 + i
+      const requests = Math.round(
+        (hourly ? 32 : 760) * (1.3 + Math.sin(t * 0.72 + site.files) * 0.45 + Math.cos(t * 2.35) * 0.31),
+      )
+      return {
+        start: t * step,
+        requests,
+        bytes: requests * (4028 + (t % 17) * 260),
+        errors: Math.floor((requests * (t % 7)) / 220),
+        hits: Math.floor(requests * 0.18),
+        secure: Math.floor(requests * 0.86),
+      }
+    })
+    return { site: name, step, buckets }
+  }
+  if (area === 'waf') {
+    const site = db.projects.find((s) => s.name === name)
+    const p = (site.waf ??= { blocking: false, exclusions: [], revision: 0 })
+    if (body) {
+      if (body.revision !== p.revision) throw Error(L.staleRevision)
+      Object.assign(p, body, { revision: p.revision + 1 })
+      save()
+    }
+    return {
+      ...p,
+      config:
+        'SecRuleEngine ' +
+        (p.blocking ? 'On' : 'DetectionOnly') +
+        '\n' +
+        p.exclusions.map((id) => 'SecRuleRemoveById ' + id + '\n').join(''),
+    }
+  }
+  if (area === 'terminal') {
+    const dbKey = 'demo-console-' + name
+    const info = simulate('files/' + name, { action: 'list' })
+    const help = 'help  pwd  ls  cd  cat  wc  exit'
+    if (body.action === 'open') {
+      const state = {
+        session: 'demo-' + Date.now(),
+        remaining: 100,
+        cwd: '/',
+        revision: info.revision,
+        expires: Date.now() + 600000,
+      }
+      sessionStorage.setItem(dbKey, JSON.stringify(state))
+      return { ...state, output: help }
+    }
+    const s = JSON.parse(sessionStorage.getItem(dbKey) || 'null')
+    if (
+      !s ||
+      s.session !== body.session ||
+      s.remaining === 0 ||
+      s.revision !== info.revision ||
+      Date.now() > s.expires
+    )
+      throw Error(L.consoleExpired)
+    if (body.action === 'close' || body.line === 'exit') {
+      sessionStorage.removeItem(dbKey)
+      return { closed: true }
+    }
+    const [verb, ...tail] = body.line.split(' '),
+      arg = tail.join(' ').trim()
+    let path = (arg.startsWith('/') ? arg : s.cwd + '/' + arg).replace(/^\/+/, '').replace(/\/$/, '')
+    if (verb === 'cd' && !arg) path = ''
+    if (verb === 'cd' && arg === '..') path = s.cwd.split('/').slice(1, -1).join('/')
+    const prefix = path ? path + '/' : ''
+    let output
+    if (verb === 'help') output = help
+    if (verb === 'pwd') output = s.cwd
+    if (verb === 'cd' || verb === 'ls') {
+      const names = info.files
+        .filter((r) => r.path.startsWith(prefix))
+        .map((r) => r.path.slice(prefix.length).replace(/\/.*/, '/'))
+      if (names.length) {
+        output = verb === 'cd' ? '' : [...new Set(names)].sort().join('\n')
+        if (verb === 'cd') s.cwd = '/' + path
+      }
+    }
+    if (['cat', 'wc'].includes(verb) && info.files.some((f) => f.path === path)) {
+      const data = simulate('files/' + name, { action: 'read', path }).content
+      output = verb === 'cat' ? data : data.split('\n').length - 1 + '  ' + new Blob([data]).size + ' B'
+    }
+    if (output === undefined) throw Error(L.consoleBad)
+    s.remaining--
+    sessionStorage.setItem(dbKey, JSON.stringify(s))
+    return { ...s, output }
+  }
+  if (area === 'replicas') {
+    const r = (db.replicas ??= { exports: [], copies: [] })
+    if (!body) return { ...r, peers: (db.peers || [{ name: 'node-01' }]).map((p) => p.name) }
+    const { action, name, peer } = body
+    const row = r.copies.find((c) => c.name === name)
+    if (action === 'grant') r.exports.push(name)
+    if (action === 'revoke') r.exports = r.exports.filter((n) => n !== name)
+    if (action === 'remove') r.copies = r.copies.filter((c) => c !== row)
+    if (action === 'join' || action === 'sync') {
+      if (
+        !/^[a-z0-9.-]+\.[a-z]+$/.test(name) ||
+        db.zones?.some((z) => z.name === name) ||
+        (row && action === 'join')
+      )
+        throw Error(L.zoneInvalid)
+      const revision = (row?.revision || 0) + 1
+      const next = {
+        name,
+        peer: peer || row.peer,
+        revision,
+        stamp: Math.floor(Date.now() / 1000),
+        bind: `$ORIGIN ${name}.\n$TTL 3600\n@ IN SOA ns1.example.org. hostmaster.${name}. ( ${revision} 3600 900 1209600 300 )\n@ IN NS ns1.example.org.\n`,
+      }
+      if (row) Object.assign(row, next)
+      else r.copies.push(next)
+    }
+    save()
+    return action === 'grant' ? { token: 'demo-zone-key' } : { ok: true }
+  }
   if (area === 'zones') {
     const zones = (db.zones ??= [])
     if (!body) return { zones }
     const { name, action, records, revision } = body
+    if (db.replicas?.copies.some((c) => c.name === name)) throw Error(L.zoneInvalid)
+    if (action === 'delete' && db.replicas)
+      db.replicas.exports = db.replicas.exports.filter((n) => n !== name)
     const prev = zones.find((x) => x.name === name)
     if ((prev?.revision || 0) !== revision) throw Error(L.staleRevision)
     const ns = records?.find((r) => r.host === '@' && r.type === 'NS')
@@ -158,8 +298,8 @@ function simulate(path, body) {
       rules: { directory: '', username: '', missing: '', redirects: {} },
     })
     r.scanner = true
-    r.savings ??= { saved: 742811, compressed: 54, hits: 12 }
-    r.usage ??= { requests: 101, bytes: 862111, errors: 1 }
+    r.savings = { saved: 124742811, compressed: 75054, hits: 28732 }
+    r.usage = { requests: 182101, bytes: 1137862111, errors: 2139 }
     const av = (r.antivirus ??= { hours: 0, due: 0, history: [], blocked: [] })
     const stamp = Math.floor(Date.now() / 1000)
     if (body?.action === 'schedule') {
@@ -243,12 +383,25 @@ function simulate(path, body) {
     const rows = (db.cms ??= [
       { name: 'studio-blog', project: 'serverus-a1234', kind: 'wordpress', state: 'running', port: 18712 },
     ])
-    if (!body) return { instances: rows }
+    if (!body)
+      return {
+        instances: rows,
+        customers: simulate('accounts')
+          .sites.filter((c) => !rows.some((r) => r.site === c.site))
+          .map(({ site, org }) => ({ site, org })),
+      }
     const instance = rows.find((i) => i.name === body.name)
     if (body.action === 'install') {
       if (!/^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/.test(body.name)) throw Error(L.invalidName)
       if (instance) throw Error(L.duplicateProject)
-      rows.push({ ...body, project: 'serverus-' + body.name, state: 'running', port: 18713 + rows.length })
+      if (body.customer && rows.some((r) => r.site === body.customer.site)) throw Error(L.cmsAssigned)
+      rows.push({
+        ...body,
+        ...body.customer,
+        project: 'serverus-' + body.name,
+        state: 'running',
+        port: 18713 + rows.length,
+      })
     } else if (body.action === 'remove') db.cms = rows.filter((i) => i !== instance)
     else instance.state = body.action === 'stop' ? 'stopped' : 'running'
     save()
@@ -1007,8 +1160,11 @@ function simulate(path, body) {
       a.members.push(item)
       result = { url: 'demo / ' + item.username }
     } else if (op === 'remove') a.members = a.members.filter((m) => m.username !== item.username)
-    else if (op === 'detach') a.sites = a.sites.filter((s) => s.site !== item.site)
-    else if (op === 'cancel') {
+    else if (op === 'detach') {
+      if (db.cms?.some((r) => r.site === item.site)) throw Error(L.cmsAssigned)
+      a.sites = a.sites.filter((s) => s.site !== item.site)
+    } else if (op === 'cancel') {
+      if (db.cms?.some((r) => r.org === item.org)) throw Error(L.cmsAssigned)
       org.active = 0
       a.sites = a.sites.filter((s) => s.org !== item.org)
     } else if (op === 'paid') a.invoices.find((i) => i.id === item.id).paid = 1
@@ -1127,6 +1283,7 @@ function simulate(path, body) {
       return { token: 'demo' }
     }
     if (body.action === 'disconnect') {
+      if (db.replicas) db.replicas.copies = db.replicas.copies.filter((c) => c.peer !== body.name)
       db.peers = db.peers.filter((p) => p.name !== body.name)
       save()
       return { ok: true }
@@ -1147,7 +1304,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.15.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.16.0', os: 'Linux' }
   }
 
   if (area === 'runtime' && name === 'install') {
@@ -1240,6 +1397,19 @@ function simulate(path, body) {
     save()
     if (scope && db.modules.sharing && db.projects.some((p) => p.name === scope)) {
       db.buyer = db.buyerAllowed !== false
+      const app = db.cms?.find((r) => r.site === scope)
+      if (app) {
+        const plan = db.accounts?.plans.find(
+          (p) => p.name === db.accounts.orgs.find((o) => o.name === app.org)?.plan,
+        )
+        if (plan)
+          db.quota = {
+            plan: plan.name,
+            mib: plan.mib,
+            slots: plan.slots,
+            app: { name: app.name, kind: app.kind, state: app.state },
+          }
+      }
       db.scope = scope
       db.modules = null
       db.profile = null

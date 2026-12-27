@@ -70,7 +70,17 @@ window.serverusCommercial = ({
                 ? btn('biz-stop', L.stop, 'square', '', a.name)
                 : btn('biz-start', L.start, 'play', '', a.name) +
                   small('biz-remove', L.delete, 'trash-2', a.name))
-        return row('layers', a.name, brands[a.kind] + ' · ' + states[a.state] + ' · ' + a.project, buttons)
+        return row(
+          'layers',
+          a.name,
+          brands[a.kind] +
+            ' · ' +
+            states[a.state] +
+            ' · ' +
+            a.project +
+            (a.site ? ' · ' + a.org + ' / ' + a.site : ''),
+          buttons,
+        )
       })
       .join('')
     return (
@@ -259,7 +269,7 @@ window.serverusCommercial = ({
       case 'install':
         return show(
           brands[name],
-          `<form id="biz-install" data-kind="${name}"><label>${L.projectName}<input name="name" required maxlength="48" placeholder="blog"></label><p>${L.slugHelp} ${L.cmsHint}</p>${controls(L.installApp)}</form>`,
+          `<form id="biz-install" data-kind="${name}"><label>${L.projectName}<input name="name" required maxlength="48" placeholder="blog"></label><label>${L.cmsCustomer}<select name="assignment"><option value="">${L.owner}</option>${data.customers.map((c, i) => `<option value="${i}">${esc(c.org)} / ${esc(c.site)}</option>`).join('')}</select></label><p>${L.cmsScope}</p><p>${L.slugHelp} ${L.cmsHint}</p>${controls(L.installApp)}</form>`,
         )
       case 'remove':
         if (!window.confirm(name + ' · ' + L.cmsRemove)) return
@@ -327,7 +337,11 @@ window.serverusCommercial = ({
         if (demo) await done()
         return show(L.register, `<p>${L.requestSent}</p>${btn('close', L.close)}`)
       case 'biz-install':
-        await send('install', { kind: form.dataset.kind, name: fields.name })
+        await send('install', {
+          kind: form.dataset.kind,
+          name: fields.name,
+          customer: fields.assignment === '' ? undefined : data.customers[Number(fields.assignment)],
+        })
         return done(L.created)
       case 'biz-approve': {
         const { url } = await send('approve', { id: Number(form.dataset.id), ...fields })

@@ -1,4 +1,4 @@
-# Serverus Local 0.15.0
+# Serverus Local 0.16.0
 
 Run PHP, Nginx, Apache or Node.js locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -10,9 +10,9 @@ Choose a build for your computer. Each wizard includes the panel and opens local
 
 | System | Installer | Open |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
-| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
-| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
 
 Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
 
@@ -21,20 +21,20 @@ Preview builds lack a publisher signature and Apple notarization. Your OS may bl
 **Windows x64, PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/install.ps1 | iex
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/install.ps1 | iex
 ```
 
 **Linux or macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/install.sh | sh
 ```
 
 Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
 
 The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
 
-For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.15.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
 
 ### Installation options
 
@@ -202,6 +202,12 @@ Only committed, allowlisted browser assets are published, up to 1,000 files and 
 
 Choose a local static site in **All sections → Website rules**. Configure HTTPS redirection, path redirects such as `old.html -> new.html`, a custom 404 file or a blocked site. One protected path can be a file, directory or `/`. Set a username and a password of 12 to 256 bytes. Protected requests use HTTPS. A blank password keeps the existing hash. Clearing the directory removes protection. These rules apply to the embedded HTTP and HTTPS listeners only. They are separate from file backups, Git, workspace servers, SFTP and external Linux deployments. Customer file access is independent of visitor passwords.
 
+**Traffic report** displays requests, body bytes, HTTP errors (4xx and 5xx), conditional hits (304) and HTTPS requests. Select a metric and switch between 24 hours and 7, 30 or 90 calendar days. Hover over a bar or focus it with the keyboard for its UTC value. Download **CSV** for the selected site and period. The current bucket is incomplete. An empty bucket means there were no recorded responses. The embedded listener counts accepted site requests including redirects and denied responses. This is separate from the lifetime file delivery counters. The report excludes external servers, unknown hosts, invalid paths, protocol overhead and requests answered by a browser cache. Serverus stores hourly totals for up to 90 UTC dates without individual visits. For JSON use `GET /api/v1/reports/{name}/{days}` with 1, 7, 30 or 90.
+
+**Site console** is a read-only prompt for the selected release. Use `ls`, `cd assets`, `pwd`, `cat main.css`, `wc main.css`, `sha256 main.css`, `help` and `exit`. Commands operate on the published file snapshot, including files with visitor passwords. Only the owner can open the console. It cannot run OS commands or access the host filesystem. Each site has one session for up to ten minutes or 100 commands. Opening another session supersedes the first. Commands require the original login and release. The event log contains command names or a denial marker. Close the session when done. Text output is limited to 64 KiB.
+
+**ModSecurity** prepares a configuration snippet for a separate Apache virtual host. Start with detection only. Review any exclusions against your installed [OWASP Core Rule Set](https://coreruleset.org/docs/2-how-crs-works/2-3-false-positives-and-tuning/). Enter at most 32 distinct six-digit IDs in the range 900000 through 999999. Save the draft, download the file, and include it inside the intended VirtualHost after loading CRS. Run Apache configuration validation and test the policy on a staging host before reloading. The panel does not install rules, edit the live configuration, or protect its embedded listener with ModSecurity. See the [ModSecurity 2 reference](https://github.com/owasp-modsecurity/ModSecurity/wiki/Reference-Manual-%28v2.x%29).
+
 Save a SHA-256 baseline after reviewing the deployed files. Subsequent comparisons list changed paths. The optional [ClamAV scanner](https://docs.clamav.net/manual/Usage/ClamdProtocol.html) uses a running local daemon on Unix. Set `SERVERUS_CLAMD_SOCKET` to its absolute Unix socket path before starting the panel. The scan streams one static release to the daemon, reports detections and leaves files untouched. Configure signature updates and scanner limits separately.
 
 Run a scan on demand or every 1, 6, 24 or 168 hours while the agent is running. Enabling a schedule makes the first scan due immediately. The panel retains the latest 20 results and shows finding details for the latest scan. A failed scan leaves the site's status unverified. Review the current release and choose a detected file to deny HTTP access. A block matches one path and one SHA-256 digest. Replacing the content serves the replacement. Restoring the flagged bytes restores the denial until you unblock the file or replace the block at that path. Remove the cause in your source files and republish. Blocking cannot recall cached copies or revoke file manager access.
@@ -289,6 +295,10 @@ The portal uses the same localized UI with a restricted route list. Browser acce
 ## Application catalog
 
 Enable Docker and open **Applications**. Choose [WordPress](https://hub.docker.com/_/wordpress) or [Joomla](https://hub.docker.com/_/joomla), enter a unique name and install. The application uses the local Docker engine with Compose, a separate MySQL 8.4 service, internal database network and persistent volumes. First start downloads the required images. Allow up to ten minutes.
+
+For a client installation select **Customer site** instead of the default owner option. Choose an active allocation under **Customers** first. A Provider installation can bind one application per allocated site. Each stack has separate content and database volumes, a generated database password and its own Compose project. The app and MySQL each receive half the effective CPU, memory and process allowance at installation and on start. Check the combined requirements of the images and increase the hosting limits before installation if needed. Static file and byte quotas do not cover Docker volumes. The limits apply to this stack independently of other services.
+
+Named members of that site see the app name, type and last state on their dashboard. Deployment controls and database secrets stay with the owner. To detach a site, cancel its subscription or delete it, remove the assigned CMS first, including any failed installation. Back up the volumes before removal.
 
 Use **Open** on the host and complete the CMS administrator setup immediately. The web port binds to 127.0.0.1. Use a trusted host where other local users cannot claim the setup page. Configure the CMS site URL, TLS and reverse proxy separately before publishing. The displayed state is the last deployment result. Verify live health and patches separately.
 
@@ -554,6 +564,15 @@ Open **Domains & SFTP → Cloudflare DNS**. Review the previous IPv4 address and
 ## DNS zones and host diagnostics
 
 **DNS zones** manages local drafts. Add at least one NS record for `@`, use relative owner names and full DNS target names. MX values include a priority such as `10 mail.example.org`. Enter TXT values directly for SPF and DKIM. Save, inspect **BIND**, then download and validate the exported zone before publishing it on your authoritative server. The first apex NS supplies the SOA primary. Review the SOA serial against any existing zone. Changing or deleting a draft leaves live DNS untouched. The Cloudflare A record workflow is independent.
+
+### Read-only DNS replicas
+
+1. On the primary panel create a zone draft and choose **Issue zone key**. Copy the key immediately. A key grants read access to that zone only when accompanied by a persistent agent credential.
+2. On the receiving panel connect the primary as a persistent node over a trusted connection. Persistent node access also grants the normal site operations on that node. Only connect trusted administrators. Temporary node codes cannot transfer DNS data.
+3. Open **DNS zones → Add replica**, choose the primary, and supply the zone name and key. The receiving panel validates the records, enforces name uniqueness and retains a read-only snapshot. Use **Sync now** for subsequent transfers. A lower serial, or a different record set with the same serial, is rejected.
+4. Export the replica as BIND and validate it before publication. This workflow synchronizes Serverus drafts. Authoritative DNS updates, AXFR, IXFR, notifications and automatic failover require separate DNS infrastructure.
+
+The primary stores a digest of the zone key. The receiving profile stores the key to pull future versions. Protect both profiles. Revoking the grant or deleting the primary draft stops new transfers. The last received copy remains available. Removing a replica or disconnecting its peer deletes the local copy. Export it first if needed.
 
 **Server diagnostics** requires monitoring. Processes, load and network statistics depend on the host. Reports run fixed local commands when their tools are installed. Access can still be denied by the OS. Logs and network addresses may contain sensitive data. On Linux, supported systemd services can be started, stopped, restarted, enabled or disabled with explicit confirmation when `SERVERUS_SERVICE_CONTROL=1`. This option is off by default. Keep the owner panel private and use narrowly scoped host privileges.
 

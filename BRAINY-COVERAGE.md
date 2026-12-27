@@ -1,8 +1,8 @@
-# Hosting feature coverage in Serverus 0.15.0
+# Hosting feature coverage in Serverus 0.16.0
 
 This checklist tracks the 73 tasks visible in the reference [BrainyCP](https://brainycp.com/) section directory. The scope is that directory, including integrations that depend on a particular operating system. Other versions of BrainyCP may have additional functions.
 
-**20 available, 48 partial, 5 missing.** Available means an operator can perform the listed task within the stated scope. Partial means an important operation is missing, including cases with read-only diagnostics. Missing means there is no corresponding workflow. None of these labels certifies production readiness.
+**21 available, 52 partial, 0 missing.** Available means an operator can perform the listed task within the stated scope. Partial means an important operation is missing, including cases with read-only diagnostics. Missing means there is no corresponding workflow. None of these labels certifies production readiness.
 
 The sidebar and status strip are navigation aids. Serverus provides a searchable section directory, a system dashboard, host reports and linked panels. Continuous TCP state counts, individual port indicators and a single cluster-wide dashboard remain open. Local web rules and file scans apply to the embedded listener. External Caddy deployments have a separate configuration.
 
@@ -32,7 +32,7 @@ The sidebar and status strip are navigation aids. Serverus provides a searchable
 | 15 | Error pages | Partial | Choose a custom local 404 file. Add configurable handling of other HTTP error codes. |
 | 16 | Individual virtual host configuration | Partial | Per-project runtime settings and generated hosting configuration. Add validated custom vhost directives and rollback on reload failure. |
 | 17 | Configure user.ini | Partial | Set selected PHP options per workspace. Add per-directory overrides and show effective settings. |
-| 18 | ModSecurity | Missing | Add rule set installation, per-site exclusions and event review. |
+| 18 | ModSecurity | Partial | Save and export an Apache VirtualHost policy with detection, blocking and numeric CRS exclusions. Tested on Linux x64 with Apache, ModSecurity 2 and OWASP CRS. Add live installation, reload and event review. |
 | 19 | Sites | Available | Create, deploy, edit, stop, start, roll back and remove local sites. Linux hosting uses a separate reviewed deployment. |
 | 20 | Cloudflare | Partial | Preview and apply a single DNS-only A record with a scoped token. Add proxy settings, record sets and cache operations. |
 | 21 | Banned domains | Partial | Block a single static site. Add a global domain policy covering registration and deployed virtual hosts. |
@@ -75,7 +75,7 @@ Mailbox operations require a configured Mailcow API with access to the selected 
 | 41 | Name server | Partial | Read BIND status, validate installed configuration and control discovered units. Add authoritative server deployment. |
 | 42 | DNS zone management | Partial | Edit local A, AAAA, CNAME, MX, NS and TXT records, check conflicts and export BIND files. Add live multi-record apply, import and rollback. |
 | 43 | Nameservers | Partial | Manage NS records in drafts and derive SOA from the first apex NS. Add delegation and glue verification. |
-| 44 | DNS cluster | Missing | Add authenticated secondary enrollment, zone transfers, serial checks and recovery tests. Panel pairing alone does not replicate DNS. |
+| 44 | DNS cluster | Partial | Pull read-only snapshots between paired panels with separate zone keys. Validate serials, recheck records and export BIND. Add scheduled authoritative replication, notifications and failover. |
 
 ## Applications
 
@@ -83,12 +83,12 @@ Mailbox operations require a configured Mailcow API with access to the selected 
 | --- | --- | --- | --- |
 | 45 | Application manager | Available | Install, start, stop and remove supported CMS stacks. Manage signed runtime presets and shortcuts in the module catalog. |
 | 46 | CMS autoinstaller | Partial | Provision WordPress or Joomla with a database using Compose. Complete CMS setup in its browser wizard. |
-| 47 | Install CMS for user | Missing | Add customer assignment, isolation, quotas and customer-specific credentials at installation. |
+| 47 | Install CMS for user | Partial | Assign WordPress or Joomla to one customer site with separate volumes, generated database credentials and container limits. Customers see the state. Finish CMS administrator setup and public routing separately. |
 | 48 | File manager | Available | Browse, edit, upload, download, copy, rename and delete static site files. Managed workspaces allow edits to existing public text files. |
 | 49 | SSH server | Partial | The SFTP deployment enforces public-key authentication and allows key replacement. Add separate SSH shell accounts, session audit and server policies. |
 | 50 | CRON | Partial | View available timers or crontab and schedule supported backups. Add scoped job creation, editing and execution history. |
 | 51 | FTP server | Partial | Inspect supported Linux FTP services and deploy SFTP separately. Add FTP and FTPS account, quota and TLS configuration. |
-| 52 | Web shell | Missing | Provide an isolated, authorized terminal with session limits, audit and revocation. |
+| 52 | Web shell | Partial | Inspect a release in an owner-only read-only console with bounded sessions and command logging. Interactive OS shells and delegated customer terminals remain outside this scope. |
 
 ## Statistics
 
@@ -98,7 +98,7 @@ Mailbox operations require a configured Mailcow API with access to the selected 
 | 54 | TOP | Partial | Snapshot of up to 80 processes sorted by CPU and memory. Add continuous refresh, filtering and sorting. |
 | 55 | Traffic usage | Partial | Show per-interface totals and rates plus file and 404 response bytes per local site. Add interval history and customer attribution. |
 | 56 | Load average | Available | Display one, five and fifteen minute load averages where supported by the host. |
-| 57 | Statistics processing tools | Missing | Add scheduled aggregation, retention and export of per-site reports. |
+| 57 | Statistics processing tools | Available | Aggregate per-site HTTP and HTTPS counters by UTC hour. Retain 90 dates, chart five metrics and export CSV or JSON. Embedded static sites only. |
 | 58 | Logging | Partial | Site events, runtime logs and supported service journals. Add access logs, search, retention and export. |
 | 59 | Service monitoring | Partial | Show systemd unit state, startup mode and logs. Add health probes, alerting and recovery policies. |
 | 60 | MySQL Processlist | Partial | Read the local mysqladmin process list if available and authorized. Add authenticated selection of managed database instances. |
