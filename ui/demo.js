@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.16.0',
+    version: '0.17.0',
     scope: null,
     containers: [
       {
@@ -42,7 +42,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.16.0'
+  db.version = '0.17.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -185,6 +185,36 @@ function simulate(path, body) {
     }
     save()
     return action === 'grant' ? { token: 'demo-zone-key' } : { ok: true }
+  }
+  if (area === 'tls') {
+    if (scope) throw Error(L.ownerOnly)
+    const domain = db.domains.find((d) => d.site === body.site)
+    if (!domain) throw Error(L.badDomain)
+    const checked = Math.floor(Date.now() / 1000)
+    if (body.action === 'disable') domain.tls.daily = false
+    else domain.tls = { checked, daily: body.daily, status: 'soon', expires: checked + 21 * 86400 }
+    save()
+    return domain.tls
+  }
+  if (path === 'zones/publish') {
+    const z = db.zones.find((z) => z.name === body.name)
+    if (z?.revision !== body.revision) throw Error(L.staleRevision)
+    const digest = 'demo-' + z.revision
+    const posts = z.published
+      ? []
+      : z.records
+          .filter((r) => r.type !== 'NS')
+          .map((r) => ({
+            name: r.host === '@' ? z.name : r.host + '.' + z.name,
+            type: r.type,
+            content: r.value,
+            ttl: r.ttl,
+          }))
+    if (body.digest === digest) {
+      z.published = true
+      save()
+    }
+    return { posts, digest, conflicts: [], applied: !!body.digest }
   }
   if (area === 'zones') {
     const zones = (db.zones ??= [])
@@ -1142,6 +1172,22 @@ function simulate(path, body) {
     } else if (op === 'plan') {
       if (a.plans.some((p) => p.name === item.name)) reject()
       a.plans.push(item)
+    } else if (op === 'replan') {
+      const plan = a.plans.find((p) => p.name === item.plan)
+      if (!org?.active || org.plan !== item.previous || !plan || plan.name === org.plan) reject()
+      const limit = config(item.plan).files
+      if (org.count > plan.slots || org.bytes > plan.mib * 1048576 || (limit && org.files > limit))
+        throw Error(L.overQuota)
+      org.plan = item.plan
+      if (plan.cents && !a.invoices.some((i) => i.org === org.name && i.period === period))
+        a.invoices.unshift({
+          org: org.name,
+          plan: plan.name,
+          period,
+          cents: plan.cents,
+          id: a.invoices.length + 1,
+          paid: null,
+        })
     } else if (op === 'subscribe') {
       if (org) reject()
       const { cents } = a.plans.find((p) => p.name === item.plan)
@@ -1183,7 +1229,11 @@ function simulate(path, body) {
       o.bytes = assigned.reduce((t, s) => t + db.projects.find((p) => p.name === s.site).bytes, 0)
     }
     save()
-    return op ? result : area === 'accounts' ? a : { domains: db.domains }
+    return op
+      ? result
+      : area === 'accounts'
+        ? a
+        : { domains: db.domains, tls: Object.fromEntries(db.domains.map((d) => [d.site, d.tls])) }
   }
   if (area === 'files') {
     if (scope && scope !== name) throw Error(L.projectDenied)
@@ -1304,7 +1354,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.16.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.17.0', os: 'Linux' }
   }
 
   if (area === 'runtime' && name === 'install') {

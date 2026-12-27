@@ -290,7 +290,7 @@ window.serverusControl = ({
       drafts
         .map(
           (z) =>
-            `<article class="box article"><h2>${esc(z.name)}</h2><p>SOA #${z.revision} · ${[...new Set(z.records.map((r) => esc(r.type)))].join(' · ')}</p><div class="buttons">${btn('ctl-zone', L.openTool, 'globe', 'primary', z.name)}${btn('ctl-bind', 'BIND', 'files', '', z.name)}${replicas.exports.includes(z.name) ? btn('ctl-revoke', L.revoke + ' · ' + L.zoneKey, 'key-round', '', z.name) : btn('ctl-grant', L.zoneGrant, 'key-round', '', z.name)}${btn('ctl-dropzone', L.delete, 'trash-2', '', z.name)}</div></article>`,
+            `<article class="box article"><h2>${esc(z.name)}</h2><p>SOA #${z.revision} · ${[...new Set(z.records.map((r) => esc(r.type)))].join(' · ')}</p><div class="buttons">${btn('ctl-zone', L.openTool, 'globe', 'primary', z.name)}${btn('ctl-bind', 'BIND', 'files', '', z.name)}${btn('ctl-publish', 'Cloudflare', 'cloud', '', z.name)}${replicas.exports.includes(z.name) ? btn('ctl-revoke', L.revoke + ' · ' + L.zoneKey, 'key-round', '', z.name) : btn('ctl-grant', L.zoneGrant, 'key-round', '', z.name)}${btn('ctl-dropzone', L.delete, 'trash-2', '', z.name)}</div></article>`,
         )
         .join('')
     )
@@ -485,6 +485,25 @@ window.serverusControl = ({
       return done()
     }
     if (a === 'finishkey') return done()
+    if (a === 'publish') {
+      const revision = drafts.find((z) => z.name === n).revision
+      const { posts, conflicts, digest } = await request('zones/publish', { name: n, revision })
+      const content = posts
+        .map((p) => [p.name, p.ttl, p.type, p.priority, p.content].filter((v) => v != null).join(' '))
+        .join('\n')
+      const review = conflicts.length
+        ? `<p>${L.publishConflict}</p>` + code('dns-conflicts', conflicts.join('\n'))
+        : !posts.length
+          ? `<p>${L.publishDone}</p>`
+          : `<form id="ctl-publish" data-zone="${esc(n)}" data-revision="${revision}" data-digest="${esc(digest)}">${controls(L.publishNow)}</form>`
+      return show(
+        'Cloudflare · ' + n,
+        `<p>${L.publishHelp}</p>` +
+          (demo ? `<p>${L.demoNote}</p>` : '') +
+          (posts.length ? code('dns-changes', content) : '') +
+          review,
+      )
+    }
     if (a === 'zone') {
       const z = drafts.find((z) => z.name === n)
       const records = z?.records || [{ host: '@', type: 'NS', value: '', ttl: 3600 }]
@@ -643,6 +662,11 @@ window.serverusControl = ({
         token: v('token'),
       })
       return done()
+    }
+    if (form.id === 'ctl-publish') {
+      const { zone, revision, digest } = form.dataset
+      await request('zones/publish', { name: zone, revision: Number(revision), digest })
+      return done(demo ? L.demoNote : L.publishDone)
     }
     if (form.id === 'ctl-zone') {
       const records = [...form.querySelectorAll('.zone-row')].map((row) => {

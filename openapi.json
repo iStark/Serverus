@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.16.0",
+    "version": "0.17.0",
     "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders. Owner setup and member links expire upon TOTP enrollment. Use the resulting session bearer for browser access. The local OS owner session remains available for CLI and MCP. The optional client portal listens on a separate loopback port behind HTTPS. Send browser requests to the configured HTTPS origin. It only accepts named members and offers a subset of the local API. An invitation authorizes TOTP enrollment only on that listener."
   },
   "servers": [
@@ -175,6 +175,9 @@
                             "state"
                           ],
                           "additionalProperties": false
+                        },
+                        "tls": {
+                          "$ref": "#/components/schemas/OriginTLS"
                         }
                       },
                       "required": [
@@ -2306,7 +2309,7 @@
       "post": {
         "operationId": "manageAccounts",
         "summary": "Administer customers and record payments",
-        "description": "Owners only. Plans are fixed. Subscribe creates an organization with monthly charges starting now. Assign an existing site to invite a named user. Copy the returned private URL immediately. Detach and cancel clear related access and domain settings. Static sites and existing invoices remain. Paid records an external payment without moving money.",
+        "description": "Owners only. Plans are fixed. Subscribe creates an organization with monthly charges starting now. Assign an existing site to invite a named user. Copy the returned private URL immediately. Detach and cancel clear related access and domain settings. Static sites and existing invoices remain. Paid records an external payment without moving money. Replan requires the current plan in previous. New quotas apply immediately. Existing monthly invoices stay unchanged. Redeploy to apply container limits.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2513,6 +2516,36 @@
                       "id"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "replan"
+                        ]
+                      },
+                      "org": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "previous": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "plan": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "org",
+                      "previous",
+                      "plan"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
               }
@@ -2711,6 +2744,12 @@
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/HostDomain"
+                      }
+                    },
+                    "tls": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/OriginTLS"
                       }
                     }
                   },
@@ -10661,6 +10700,406 @@
           }
         }
       }
+    },
+    "/tls": {
+      "post": {
+        "operationId": "checkOriginCertificate",
+        "summary": "Check an origin certificate or disable daily checks",
+        "description": "Owner only. Uses the configured IPv4 address on port 443 with the configured domain as SNI. OpenSSL 3 must verify the chain and hostname. The warning window is 30 days. Null means no observation.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OriginTLS"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "check"
+                        ]
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "daily": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "site",
+                      "daily"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "disable"
+                        ]
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/zones/publish": {
+      "post": {
+        "operationId": "publishZone",
+        "summary": "Preview or create missing Cloudflare DNS record sets",
+        "description": "Owner only. Send the draft name and revision first. Submit the returned digest to approve a conflict-free batch. Existing records are never removed or edited. The zone must match cloudflare.json. Supports A, AAAA, TXT, CNAME and MX, TTL 60 to 86400 seconds, up to 1000 remote records.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applied": {
+                      "type": "boolean"
+                    },
+                    "digest": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "posts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "conflicts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "applied",
+                    "digest",
+                    "posts",
+                    "conflicts"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "revision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account-backups/{org}": {
+      "get": {
+        "operationId": "exportCustomerSites",
+        "summary": "Download a customer site backup",
+        "description": "Owner only. Static sites only. At most 48 MiB across current and rollback files and 80 MiB of JSON. Member names and roles are informational. No login secrets, external volumes or databases.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshot": {
+                      "$ref": "#/components/schemas/CustomerSnapshot"
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "snapshot",
+                    "sha256"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+            }
+          }
+        ]
+      }
+    },
+    "/account-backups": {
+      "post": {
+        "operationId": "importCustomerSites",
+        "summary": "Review or restore customer sites into an empty organization",
+        "description": "Owner only. Add target to the unmodified export for a dry run. Verify the domains and SFTP public keys before submitting the digest with the same backup. No overwrites. Sites are restored stopped. Reset protected directory passwords and reissue invitations. Maximum body size 88 MiB.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applied": {
+                      "type": "boolean"
+                    },
+                    "digest": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "target": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                    },
+                    "plan": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                    },
+                    "bytes": {
+                      "type": "integer"
+                    },
+                    "sites": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "domain": {
+                            "type": "object",
+                            "properties": {
+                              "site": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                              },
+                              "domain": {
+                                "type": "string"
+                              },
+                              "address": {
+                                "type": "string",
+                                "format": "ipv4"
+                              },
+                              "port": {
+                                "type": "integer",
+                                "minimum": 1024,
+                                "maximum": 65535
+                              },
+                              "key": {
+                                "type": "string",
+                                "description": "OpenSSH Ed25519 public key without comments."
+                              }
+                            },
+                            "required": [
+                              "site",
+                              "domain",
+                              "address",
+                              "port",
+                              "key"
+                            ],
+                            "additionalProperties": false,
+                            "nullable": true
+                          },
+                          "records": {
+                            "type": "integer"
+                          },
+                          "members": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string",
+                              "enum": [
+                                "editor",
+                                "viewer",
+                                "operator"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "domain",
+                          "records",
+                          "members"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "applied",
+                    "digest",
+                    "target",
+                    "plan",
+                    "bytes",
+                    "sites"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                  },
+                  "snapshot": {
+                    "$ref": "#/components/schemas/CustomerSnapshot"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "target",
+                  "snapshot",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11513,6 +11952,321 @@
         ],
         "additionalProperties": false,
         "description": "Per-site PHP-FPM CPU percentage, memory MiB and process limit, plus SFTP file MiB and read-only flag. Upload zero means no extra file-size cap."
+      },
+      "OriginTLS": {
+        "type": "object",
+        "properties": {
+          "daily": {
+            "type": "boolean"
+          },
+          "checked": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "trusted",
+              "soon",
+              "failed"
+            ]
+          },
+          "expires": {
+            "type": "integer",
+            "nullable": true
+          },
+          "fingerprint": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "daily",
+          "checked",
+          "status",
+          "expires",
+          "fingerprint"
+        ],
+        "additionalProperties": false,
+        "nullable": true
+      },
+      "CustomerSite": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "format": "byte"
+            },
+            "example": {
+              "index.html": "SGVsbG8="
+            }
+          },
+          "previous": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "format": "byte"
+            },
+            "example": {
+              "index.html": "SGVsbG8="
+            },
+            "nullable": true
+          },
+          "rules": {
+            "type": "object",
+            "properties": {
+              "https": {
+                "type": "boolean"
+              },
+              "blocked": {
+                "type": "boolean"
+              },
+              "missing": {
+                "type": "string"
+              },
+              "redirects": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "directory": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              },
+              "gzip": {
+                "type": "boolean"
+              },
+              "cacheSeconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400,
+                "default": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "baseline": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          "blocks": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          "waf": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "integer"
+              },
+              "blocking": {
+                "type": "boolean"
+              },
+              "exclusions": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 900000,
+                  "maximum": 999999
+                },
+                "maxItems": 32,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "revision",
+              "blocking",
+              "exclusions"
+            ],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "domain": {
+            "type": "object",
+            "properties": {
+              "site": {
+                "type": "string",
+                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+              },
+              "domain": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string",
+                "format": "ipv4"
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1024,
+                "maximum": 65535
+              },
+              "key": {
+                "type": "string",
+                "description": "OpenSSH Ed25519 public key without comments."
+              }
+            },
+            "required": [
+              "site",
+              "domain",
+              "address",
+              "port",
+              "key"
+            ],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "cpu": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 1600
+              },
+              "memory": {
+                "type": "integer",
+                "minimum": 64,
+                "maximum": 32768
+              },
+              "processes": {
+                "type": "integer",
+                "minimum": 16,
+                "maximum": 4096
+              },
+              "upload": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65536
+              },
+              "readOnly": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "cpu",
+              "memory",
+              "processes",
+              "upload",
+              "readOnly"
+            ],
+            "additionalProperties": false,
+            "description": "Per-site PHP-FPM CPU percentage, memory MiB and process limit, plus SFTP file MiB and read-only flag. Upload zero means no extra file-size cap.",
+            "nullable": true
+          },
+          "zone": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "host": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "A",
+                    "AAAA",
+                    "CNAME",
+                    "NS",
+                    "MX",
+                    "TXT"
+                  ]
+                },
+                "ttl": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 604800
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "host",
+                "type",
+                "ttl",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 500,
+            "nullable": true
+          },
+          "members": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "editor",
+                "viewer",
+                "operator"
+              ]
+            }
+          }
+        },
+        "required": [
+          "name",
+          "files",
+          "previous",
+          "rules",
+          "baseline",
+          "blocks",
+          "waf",
+          "domain",
+          "limits",
+          "zone",
+          "members"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerSnapshot": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "org": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+          },
+          "plan": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerSite"
+            },
+            "minItems": 1,
+            "maxItems": 32
+          }
+        },
+        "required": [
+          "version",
+          "org",
+          "plan",
+          "sites"
+        ],
+        "additionalProperties": false
       }
     }
   }

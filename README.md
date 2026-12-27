@@ -1,4 +1,4 @@
-# Serverus Local 0.16.0
+# Serverus Local 0.17.0
 
 Run PHP, Nginx, Apache or Node.js locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -10,9 +10,9 @@ Choose a build for your computer. Each wizard includes the panel and opens local
 
 | System | Installer | Open |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
-| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
-| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
 
 Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
 
@@ -21,20 +21,20 @@ Preview builds lack a publisher signature and Apple notarization. Your OS may bl
 **Windows x64, PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/install.ps1 | iex
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/install.ps1 | iex
 ```
 
 **Linux or macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/install.sh | sh
 ```
 
 Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
 
 The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
 
-For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.16.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
 
 ### Installation options
 
@@ -263,6 +263,8 @@ Disconnecting removes the connection on this computer. Revoke the code on the ta
 3. Publish a static site and choose **Assign site**. Each site belongs to at most one organization. The quota counts current static files across all assigned sites. An individual version still has the 16 MiB and 1,000 file limits. Deployment, edits, restore and rollback must fit the plan.
 4. Choose **Add user**. Select a site and a role. Copy the private sign-in link immediately. It authorizes one named user on this computer and survives restarts until enrollment or revocation. Anyone with the link can act as that user. Open it in a separate browser profile to try the client view.
 
+Use **Customers → Change plan** to switch an active organization to another plan. The panel checks the site's file count, storage and slot totals across the organization before committing. A rejected downgrade leaves the original plan intact. The new limits apply immediately in the panel. Redeploy the hosting stack to update container settings. A paid plan creates a charge for the current UTC month only if it has no invoice yet. Previously issued invoices and free months are preserved. There is no proration.
+
 | Role | Site permissions |
 | --- | --- |
 | Viewer | See status, events and static files |
@@ -426,6 +428,14 @@ Open **Backups → Download backup** and store the JSON file privately on a sepa
 
 These backups exclude account settings, earlier versions, PHP workspaces, database containers, SFTP volumes and credentials. Stop Serverus and back up the entire profile separately for disaster recovery. Protect the profile like a password store.
 
+### Move a customer's static sites
+
+1. On the source panel open **Backups → Customer site backups**. Download one organization's JSON file and store it privately. It can contain up to 32 sites, 48 MiB of file contents across both releases, and 80 MiB of JSON. The per-release limits still apply.
+2. On the destination panel create an empty organization or select one with a suitable plan. Under **Customer site backups → Restore**, choose the export and review the proposed sites, SFTP keys, domains and DNS counts. Verify the source separately. The checksum detects damage and offers no proof of origin.
+3. Confirm only after reviewing the data. A conflicting site, address reservation, port, domain, DNS draft or quota aborts the entire restore. Restored sites stay stopped. Review protections and reset directory passwords before starting sites. Reissue invitations to the intended users.
+
+Each site includes its current and optional previous release, local web rules, integrity baseline, blocked paths, ModSecurity draft, domain and site-specific limits. Only DNS drafts matching the configured domain exactly travel with the site. Nothing publishes DNS or deploys a container. Usernames and roles are a reference for invitations. The archive excludes login credentials, billing, provider keys, scheduled jobs, Git links, mail, databases, CMS volumes and SFTP volume contents. Site files can still contain private data. Transfer these files over a trusted channel.
+
 ### Schedule local and S3 copies
 
 In **Backups**, select a static site and choose **Back up now** or set a daily UTC hour. Keep the bucket field empty for local storage only. Leave Serverus running for scheduled jobs. On restart it catches up once per overdue rule. **Stop schedule** removes the rule. Disabling scheduled backups in the module store preserves the rules and pauses execution.
@@ -559,11 +569,17 @@ Example `cloudflare.json` with a token scoped to DNS access for one zone:
 {"zone":"REPLACE_WITH_ZONE_ID","token":"REPLACE_WITH_API_TOKEN"}
 ```
 
-Open **Domains & SFTP → Cloudflare DNS**. Review the previous IPv4 address and the requested one before confirming. The panel [lists records](https://developers.cloudflare.com/api/dns/records/methods/list/) again and rejects a stale preview. It can create or update a single DNS-only A record. Multiple or proxied A records require manual review. Other types and deletions remain external.
+Open **Domains & SFTP → Cloudflare DNS**. Review the previous IPv4 address and the requested one before confirming. The panel [lists records](https://developers.cloudflare.com/api/dns/records/methods/list/) again and rejects a stale preview. It can create or update a single DNS-only A record. Multiple or proxied A records require manual review. Use **DNS zones** for batches.
+
+Open **DNS zones → Cloudflare** on a saved draft. The token must allow zone details, DNS reads and DNS writes for the exact zone. Review the proposed A, AAAA, CNAME, MX and TXT records before confirming a [Cloudflare batch](https://developers.cloudflare.com/dns/manage-dns-records/how-to/batch-record-changes/). Only wholly absent record sets are created. A proxy, conflicting record, partial set or incompatible TTL prevents publication. Use TTLs of 60 to 86400 seconds. The apex NS stays with the provider. Handle delegated subdomains manually. Only zones with at most 1,000 remote records are supported. The panel checks the draft and remote state again before sending and reads records back afterwards. If verification fails, inspect Cloudflare before retrying. Other writers can change records during a request. DNS propagation is separate from API verification.
+
+### Origin certificate checks
+
+Open **Domains & SFTP → Origin certificates**. Install [OpenSSL 3](https://docs.openssl.org/3.0/man1/openssl-s_client/) on the panel service's PATH with a configured CA trust store. Choose **Check TLS** to verify the configured domain on its origin IPv4 address at port 443. Enable **Daily check** to repeat the check while the panel runs. A verified result shows the expiry and SHA-256 fingerprint. The warning window is 30 days. A failed result can indicate an unavailable origin, invalid chain, wrong hostname or missing tool. Named users see their own site's latest result. A check neither replaces certificates nor inspects a CDN edge. Caddy manages issuance for a deployed stack.
 
 ## DNS zones and host diagnostics
 
-**DNS zones** manages local drafts. Add at least one NS record for `@`, use relative owner names and full DNS target names. MX values include a priority such as `10 mail.example.org`. Enter TXT values directly for SPF and DKIM. Save, inspect **BIND**, then download and validate the exported zone before publishing it on your authoritative server. The first apex NS supplies the SOA primary. Review the SOA serial against any existing zone. Changing or deleting a draft leaves live DNS untouched. The Cloudflare A record workflow is independent.
+**DNS zones** manages local drafts. Add at least one NS record for `@`, use relative owner names and full DNS target names. MX values include a priority such as `10 mail.example.org`. Enter TXT values directly for SPF and DKIM. Save, inspect **BIND**, then download and validate the exported zone before publishing it on your authoritative server. The first apex NS supplies the SOA primary. Review the SOA serial against any existing zone. Changing or deleting a draft leaves live DNS untouched. Use a separate Cloudflare preview to publish changes.
 
 ### Read-only DNS replicas
 

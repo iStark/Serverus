@@ -1,4 +1,4 @@
-# Hosting feature coverage in Serverus 0.16.0
+# Hosting feature coverage in Serverus 0.17.0
 
 This checklist tracks the 73 tasks visible in the reference [BrainyCP](https://brainycp.com/) section directory. The scope is that directory, including integrations that depend on a particular operating system. Other versions of BrainyCP may have additional functions.
 
@@ -11,9 +11,9 @@ The sidebar and status strip are navigation aids. Serverus provides a searchable
 | # | Operator task | State | Scope and remaining work |
 | --- | --- | --- | --- |
 | 1 | Server configuration | Partial | Settings, edition presets, service status and opt-in systemd actions. Add host provisioning, time and hostname management. |
-| 2 | Host accounts | Partial | Organizations, subscriptions, site members, invitations and roles. Complete OS-level account lifecycle. |
+| 2 | Host accounts | Partial | Organizations, subscription changes, site members, invitations and roles. Complete OS-level account lifecycle. |
 | 3 | Host account groups | Partial | Organizations group sites and users. Add reusable resource and permission groups. |
-| 4 | Host account packages | Partial | Plans enforce site count, static storage and file count by organization. Per-site CPU, memory, process and SFTP file ceilings apply through Compose. Add aggregate SFTP disk, mail, database and transfer quotas. |
+| 4 | Host account packages | Partial | Plan changes enforce site count, static storage and file count by organization. Per-site CPU, memory, process and SFTP file ceilings apply through Compose. Add aggregate SFTP disk, mail, database and transfer quotas. |
 | 5 | Manage Jail | Partial | Configure SFTP chroot access, read-only mounts and PHP container limits per domain. Two-customer SFTP isolation is tested. Add OS account and interactive shell isolation. |
 | 6 | IP address manager | Available | Import an IPv4 pool, reserve, assign, bind SFTP to a configured local address and release. OS interface provisioning and IPv6 allocation remain external. |
 | 7 | Update | Available | Verify a signed update feed, check the installed version, apply a verified replacement and retain a backup. Requires a configured publisher. |
@@ -34,7 +34,7 @@ The sidebar and status strip are navigation aids. Serverus provides a searchable
 | 17 | Configure user.ini | Partial | Set selected PHP options per workspace. Add per-directory overrides and show effective settings. |
 | 18 | ModSecurity | Partial | Save and export an Apache VirtualHost policy with detection, blocking and numeric CRS exclusions. Tested on Linux x64 with Apache, ModSecurity 2 and OWASP CRS. Add live installation, reload and event review. |
 | 19 | Sites | Available | Create, deploy, edit, stop, start, roll back and remove local sites. Linux hosting uses a separate reviewed deployment. |
-| 20 | Cloudflare | Partial | Preview and apply a single DNS-only A record with a scoped token. Add proxy settings, record sets and cache operations. |
+| 20 | Cloudflare | Partial | Preview and update a single DNS-only A record or add missing A, AAAA, CNAME, MX and TXT sets in a reviewed batch. Add proxy settings, replacement and cache operations. |
 | 21 | Banned domains | Partial | Block a single static site. Add a global domain policy covering registration and deployed virtual hosts. |
 
 ## Database
@@ -73,7 +73,7 @@ Mailbox operations require a configured Mailcow API with access to the selected 
 | # | Operator task | State | Scope and remaining work |
 | --- | --- | --- | --- |
 | 41 | Name server | Partial | Read BIND status, validate installed configuration and control discovered units. Add authoritative server deployment. |
-| 42 | DNS zone management | Partial | Edit local A, AAAA, CNAME, MX, NS and TXT records, check conflicts and export BIND files. Add live multi-record apply, import and rollback. |
+| 42 | DNS zone management | Partial | Edit local A, AAAA, CNAME, MX, NS and TXT records, check conflicts and export BIND files. Publish missing sets through Cloudflare. Add remote import, replacement and rollback. |
 | 43 | Nameservers | Partial | Manage NS records in drafts and derive SOA from the first apex NS. Add delegation and glue verification. |
 | 44 | DNS cluster | Partial | Pull read-only snapshots between paired panels with separate zone keys. Validate serials, recheck records and export BIND. Add scheduled authoritative replication, notifications and failover. |
 
@@ -110,15 +110,15 @@ Mailbox operations require a configured Mailcow API with access to the selected 
 
 | # | Operator task | State | Scope and remaining work |
 | --- | --- | --- | --- |
-| 64 | Service certificates | Partial | Caddy can issue certificates for deployed domains. Add central service assignment, renewal monitoring and replacement. |
-| 65 | User certificates | Partial | Generate and download local public certificates. Add customer import, ACME management and expiry alerts. |
+| 64 | Service certificates | Partial | Caddy can issue certificates for deployed domains. Check origin trust and expiry manually or daily. Add central service assignment, renewal controls and replacement. |
+| 65 | User certificates | Partial | Download local public certificates and show the latest origin check to each customer. Add customer import, ACME management and external alerts. |
 
 ## Backup
 
 | # | Operator task | State | Scope and remaining work |
 | --- | --- | --- | --- |
-| 66 | Configure backups | Partial | Schedule local and S3 copies of static releases. Add account, database, mailbox, DNS, policy and workspace recovery. |
-| 67 | Transfers between servers | Partial | Link panels and transfer site content. Add resumable account migration with verification and cutover. |
+| 66 | Configure backups | Partial | Schedule local and S3 copies of static releases. Export and restore grouped static releases, policies, domains and matching zone drafts. Add scheduled customer backups, database, mailbox, volume and workspace recovery. |
+| 67 | Transfers between servers | Partial | Link panels or transfer grouped static sites with a checksum and atomic restore into an empty organization. Add resumable transfer, external services and cutover. |
 
 ## Network
 
@@ -145,4 +145,4 @@ Mailbox operations require a configured Mailcow API with access to the selected 
 
 ## Related DirectAdmin workflows
 
-The [DirectAdmin feature list](https://www.directadmin.com/features_list.php) includes reseller administration and support tickets. Serverus currently has organization owners, plans and scoped site users. Reseller delegation and a ticket queue remain open. The [Git Manager](https://docs.directadmin.com/other-hosting-services/git/index.html) also covers hosted repositories and webhook deployment. Serverus polls linked repositories for committed static assets. [Account backup and migration](https://docs.directadmin.com/directadmin/backup-restore-migration/index.html) is a separate milestone beyond Serverus static release snapshots.
+The [DirectAdmin feature list](https://www.directadmin.com/features_list.php) includes reseller administration and support tickets. Serverus currently has organization owners, plans and scoped site users. Reseller delegation and a ticket queue remain open. The [Git Manager](https://docs.directadmin.com/other-hosting-services/git/index.html) also covers hosted repositories and webhook deployment. Serverus polls linked repositories for committed static assets. [Account backup and migration](https://docs.directadmin.com/directadmin/backup-restore-migration/index.html) still extends beyond the static sites and settings handled by Serverus customer backups.

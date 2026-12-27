@@ -16,7 +16,9 @@ window.serverusHosting = ({
   notify,
 }) => {
   let data,
-    domains = []
+    domains = [],
+    certificates = {}
+  const bundles = new WeakMap()
   const home = () => overview().projects
   const active = () => data.orgs.filter((o) => o.active)
   const money = (cents) =>
@@ -70,7 +72,7 @@ window.serverusHosting = ({
         .map((o) => {
           const p = tier(o),
             used = Math.min(100, (o.bytes * 100) / (p.mib * 1048576))
-          return `<article class="host-org"><div><b>${esc(o.name)}</b><small>${esc(o.plan)} · ${money(p.cents)}</small><small>${L.files} · ${o.files || 0}${o.fileLimit ? ' / ' + o.fileLimit : ''}</small></div><div><small>${L.sites} · ${o.count} / ${p.slots}</small><progress max="${p.slots}" value="${o.count}"></progress></div><div><small>${size(o.bytes)} / ${size(p.mib * 1048576)}</small><progress max="100" value="${used}"></progress></div></article>`
+          return `<article class="host-org"><div><b>${esc(o.name)}</b><small>${esc(o.plan)} · ${money(p.cents)}</small><small>${L.files} · ${o.files || 0}${o.fileLimit ? ' / ' + o.fileLimit : ''}</small>${data.plans.length > 1 ? btn('hc-replan', L.replan, 'layers', '', o.name) : ''}</div><div><small>${L.sites} · ${o.count} / ${p.slots}</small><progress max="${p.slots}" value="${o.count}"></progress></div><div><small>${size(o.bytes)} / ${size(p.mib * 1048576)}</small><progress max="100" value="${used}"></progress></div></article>`
         })
         .join('') || note(L.acctHint),
       plus('subscribe', L.orgCreate),
@@ -164,6 +166,7 @@ window.serverusHosting = ({
           L.tier + ' · ' + esc(q.plan),
           `<p>${L.sites} · ${q.slots}　 ${L.space} · ${q.mib} ${q.files ? '　' + L.files + ' · ' + q.files : ''}</p>` +
             (q.limits ? `<b>${esc(q.domain)} · SFTP ${q.port}</b>${limitsSummary(q.limits)}` : '') +
+            (q.tls ? note(esc(tlsLabel(q.tls))) : '') +
             (q.app
               ? `<p>CMS · ${esc(q.app.name)} · ${esc(q.app.kind)} · ${esc({ pending: L.wait, running: L.running, stopped: L.stopped, failed: L.failed }[q.app.state])}</p>`
               : '') +
@@ -373,6 +376,31 @@ window.serverusHosting = ({
     await request('tenancy', { action, ...v })
     return done(L.savedConfig)
   }
+  const date = (stamp) =>
+    new Date(stamp * 1000).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  function tlsLabel(info) {
+    if (!info) return L.tlsNone
+    const label = { trusted: L.tlsTrusted, soon: L.tlsSoon, failed: L.tlsFailed }[info.status]
+    return [label, info.expires && date(info.expires), info.daily && L.tlsDaily].filter(Boolean).join(' · ')
+  }
+  function tlsCard() {
+    if (!domains.length) return ''
+    return card(
+      L.tlsTitle,
+      note(demo ? L.demoNote : L.tlsHelp) +
+        domains
+          .map((d) => {
+            const info = certificates[d.site]
+            return row(
+              !info ? 'lock-keyhole' : info.status === 'trusted' ? 'shield-check' : 'circle-alert',
+              d.domain,
+              tlsLabel(info),
+              btn('hc-tls', L.tlsCheck, 'shield-check', '', d.site),
+            )
+          })
+          .join(''),
+    )
+  }
   function hosting() {
     const available = data.sites.some((s) => !domains.some((d) => d.site === s.site))
     return (
@@ -396,6 +424,7 @@ window.serverusHosting = ({
             ? btn('go', L.accounts, 'users', '', 'accounts')
             : '',
       ) +
+      tlsCard() +
       card(
         L.manualDeploy,
         `<div class="host-tags">${['Nginx', 'PHP-FPM', 'SFTP', 'Caddy', 'Let’s Encrypt'].map((t) => `<b>${t}</b>`).join('')}</div>` +
@@ -407,20 +436,34 @@ window.serverusHosting = ({
     )
   }
   function backups() {
-    return card(
-      L.backups,
-      note(L.backupHelp) +
-        home()
-          .map((p) =>
-            row(
-              'hard-drive',
-              p.name,
-              `${L.version} #${p.revision} · ${size(p.bytes)}`,
-              btn('hc-download', L.backupGet, 'download', '', p.name),
-            ),
-          )
-          .join(''),
-      btn('hc-restore', L.restore, 'upload', 'primary'),
+    const rows = active()
+      .filter((o) => o.count)
+      .map((o) =>
+        row(
+          'users',
+          o.name,
+          `${o.plan} · ${o.count} · ${size(o.bytes)}`,
+          btn('hc-bundle', L.backupGet, 'download', '', o.name),
+        ),
+      )
+      .join('')
+    return (
+      card(L.bundleTitle, note(L.bundleHelp) + rows, btn('hc-import', L.restore, 'upload')) +
+      card(
+        L.backups,
+        note(L.backupHelp) +
+          home()
+            .map((p) =>
+              row(
+                'hard-drive',
+                p.name,
+                `${L.version} #${p.revision} · ${size(p.bytes)}`,
+                btn('hc-download', L.backupGet, 'download', '', p.name),
+              ),
+            )
+            .join(''),
+        btn('hc-restore', L.restore, 'upload', 'primary'),
+      )
     )
   }
   function download(name, contents) {
@@ -434,6 +477,74 @@ window.serverusHosting = ({
     const op = a.slice(3)
     if (op.startsWith('t-')) return editTenant(op.slice(2), n)
     switch (op) {
+      case 'tls': {
+        const d = domains.find((d) => d.site === n),
+          info = certificates[n]
+        return form(
+          op,
+          d.domain + ' · TLS',
+          note(demo ? L.demoNote : L.tlsHelp) +
+            `<b>${esc(tlsLabel(info))}</b>` +
+            (info ? note(date(info.checked)) : '') +
+            (info?.fingerprint ? code('tls-id', 'SHA-256\n' + info.fingerprint) : '') +
+            `<input type="hidden" name="site" value="${esc(n)}"><label class="check"><input type="checkbox" name="daily" ${info?.daily ? 'checked' : ''}>${L.tlsDaily}</label>` +
+            (info?.daily ? btn('hc-disable', L.pauseBackup, 'x', '', n) : ''),
+          L.tlsCheck,
+        )
+      }
+      case 'disable':
+        await request('tls', { action: 'disable', site: n })
+        return done()
+      case 'replan': {
+        const current = active().find((o) => o.name === n)
+        return form(
+          op,
+          n + ' · ' + L.replan,
+          `<input type="hidden" name="org" value="${esc(n)}"><input type="hidden" name="previous" value="${esc(current.plan)}"><p>${esc(current.plan)} · ${money(tier(current).cents)}</p>` +
+            options(
+              'plan',
+              L.tier,
+              data.plans
+                .filter((p) => p.name !== current.plan)
+                .map((p) => [
+                  p.name,
+                  `${p.name} · ${p.slots} / ${size(p.mib * 1048576)} · ${money(p.cents)}`,
+                ]),
+            ) +
+            note(L.replanHelp),
+          L.replan,
+        )
+      }
+      case 'bundle':
+        if (demo)
+          return show(
+            L.bundleTitle,
+            note(L.demoNote) +
+              code(
+                'bundle-demo',
+                data.sites
+                  .filter((s) => s.org === n)
+                  .map((s) => s.site)
+                  .join('\n'),
+              ),
+          )
+        return download(n + '.serverus.json', JSON.stringify(await request('account-backups/' + n)))
+      case 'import': {
+        if (demo) return show(L.bundleTitle, note(L.demoNote) + note(L.bundleHelp))
+        const choices = active()
+          .filter((o) => !o.count)
+          .map((o) => [o.name, o.name + ' · ' + o.plan])
+        if (!choices.length)
+          return show(L.bundleTitle, note(L.bundleEmpty) + btn('go', L.accounts, 'users', '', 'accounts'))
+        return form(
+          op,
+          L.bundleTitle,
+          note(L.bundleHelp) +
+            options('target', L.org, choices) +
+            input('file', 'JSON', 'type="file" accept=".json"'),
+          L.bundleReview,
+        )
+      }
       case 'plan':
         return form(
           op,
@@ -562,6 +673,51 @@ window.serverusHosting = ({
     const action = form.id.slice(3)
     const v = Object.fromEntries(new FormData(form))
     if (action.startsWith('t-')) return saveTenant(action.slice(2), v)
+    if (action === 'tls') {
+      const info = await request('tls', { action: 'check', site: v.site, daily: !!v.daily })
+      return done(tlsLabel(info))
+    }
+    if (action === 'applybundle') {
+      const payload = bundles.get(form)
+      if (!payload) throw Error(L.backupInvalid)
+      await request('account-backups', payload)
+      return done(L.updated)
+    }
+    if (action === 'import') {
+      let copy
+      try {
+        if (v.file.size > 88 * 1024 * 1024) throw Error()
+        copy = JSON.parse(await v.file.text())
+      } catch {
+        throw Error(L.backupInvalid)
+      }
+      const payload = { target: v.target, sha256: copy?.sha256, snapshot: copy?.snapshot }
+      const check = await request('account-backups', payload)
+      const details = check.sites
+        .map((s) =>
+          [
+            s.name,
+            s.domain &&
+              [
+                s.domain.domain,
+                s.domain.address,
+                'SFTP ' + s.domain.port,
+                s.domain.key,
+                'DNS · ' + s.records,
+              ].join('\n'),
+            ...Object.entries(s.members).map(([m, r]) => m + ' · ' + L[r]),
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        )
+        .join('\n\n')
+      show(
+        L.bundleReview,
+        `<form id="hc-applybundle"><b>${esc(copy.snapshot.org)} → ${esc(check.target)} · ${esc(check.plan)} · ${size(check.bytes)}</b>${code('bundle-list', details)}${note(L.bundleWarning)}<div class="buttons"><button class="btn primary">${L.restore}</button>${btn('close', L.cancel)}</div></form>`,
+      )
+      bundles.set(document.querySelector('#hc-applybundle'), { ...payload, digest: check.digest })
+      return
+    }
     if (action === 'restore') {
       let copy
       try {
@@ -604,8 +760,12 @@ window.serverusHosting = ({
   }
   async function load(page) {
     activeTab = page
-    if (['accounts', 'billing', 'hosting'].includes(page)) data = await request('accounts')
-    if (page === 'hosting') domains = (await request('hosting')).domains
+    if (['accounts', 'billing', 'hosting', 'backups'].includes(page)) data = await request('accounts')
+    if (page === 'hosting') {
+      const result = await request('hosting')
+      domains = result.domains
+      certificates = result.tls || {}
+    }
     if (['addresses', 'isolation', 'hosting'].includes(page)) tenant = await request('tenancy')
   }
   return { accounts, billing, hosting, isolation, addresses, clientQuota, backups, load, act, submit }
