@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.17.0",
+    "version": "0.18.0",
     "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders. Owner setup and member links expire upon TOTP enrollment. Use the resulting session bearer for browser access. The local OS owner session remains available for CLI and MCP. The optional client portal listens on a separate loopback port behind HTTPS. Send browser requests to the configured HTTPS origin. It only accepts named members and offers a subset of the local API. An invitation authorizes TOTP enrollment only on that listener."
   },
   "servers": [
@@ -178,6 +178,32 @@
                         },
                         "tls": {
                           "$ref": "#/components/schemas/OriginTLS"
+                        },
+                        "databases": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "database": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9]{0,23}$",
+                                "description": "Lowercase letters and digits. System names are reserved."
+                              },
+                              "engine": {
+                                "type": "string",
+                                "enum": [
+                                  "mysql",
+                                  "mariadb",
+                                  "postgres"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "database",
+                              "engine"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
@@ -10883,7 +10909,7 @@
       "get": {
         "operationId": "exportCustomerSites",
         "summary": "Download a customer site backup",
-        "description": "Owner only. Static sites only. At most 48 MiB across current and rollback files and 80 MiB of JSON. Member names and roles are informational. No login secrets, external volumes or databases.",
+        "description": "Owner only. Version 1 covers static sites. Version 2 includes linked and pending database dumps. A stopped or inaccessible linked database fails the export. Up to 48 MiB across current and rollback files and dumps, 80 MiB of JSON. Member names and roles are informational. No generated login secrets, external volumes or grants.",
         "responses": {
           "200": {
             "description": "Success",
@@ -10942,7 +10968,7 @@
       "post": {
         "operationId": "importCustomerSites",
         "summary": "Review or restore customer sites into an empty organization",
-        "description": "Owner only. Add target to the unmodified export for a dry run. Verify the domains and SFTP public keys before submitting the digest with the same backup. No overwrites. Sites are restored stopped. Reset protected directory passwords and reissue invitations. Maximum body size 88 MiB.",
+        "description": "Owner only. Add target to the unmodified export for a dry run. Verify the domains and SFTP public keys before submitting the digest with the same backup. No overwrites. Sites are restored stopped. Reset protected directory passwords and reissue invitations. Maximum body size 88 MiB. Database dumps are staged locally for separate, reviewed restoration. They are never executed by this endpoint.",
         "responses": {
           "200": {
             "description": "Success",
@@ -11025,13 +11051,20 @@
                                 "operator"
                               ]
                             }
+                          },
+                          "databases": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/SqlSummary"
+                            }
                           }
                         },
                         "required": [
                           "name",
                           "domain",
                           "records",
-                          "members"
+                          "members",
+                          "databases"
                         ],
                         "additionalProperties": false
                       }
@@ -11095,6 +11128,753 @@
                   "sha256"
                 ],
                 "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/database-links": {
+      "get": {
+        "operationId": "databaseLinks",
+        "summary": "List eligible sites, database assignments and pending restores",
+        "description": "Owner only. Available when Docker is offline. Neither dump contents nor credentials are returned.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sites": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "links": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SqlLink"
+                      }
+                    },
+                    "pending": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SqlPending"
+                      }
+                    }
+                  },
+                  "required": [
+                    "sites",
+                    "links",
+                    "pending"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "removeDatabaseLink",
+        "summary": "Unlink a database or discard a staged dump",
+        "description": "Owner only. Unlinking preserves the live database. Discard requires the stored dump checksum and removes that pending copy.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "unlink"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "database": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,23}$",
+                        "description": "Lowercase letters and digits. System names are reserved."
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id",
+                      "database",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "discard"
+                        ]
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id",
+                      "sha256"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/databases/{id}": {
+      "get": {
+        "operationId": "sqlCatalog",
+        "summary": "List managed databases, access levels and sessions",
+        "description": "Owner only. Requires a running local MySQL 8.4, MariaDB 11.4 or PostgreSQL 17 instance. Includes app and databases created through this panel. Up to 100 sessions without statement text.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "engine": {
+                      "type": "string",
+                      "enum": [
+                        "mysql",
+                        "mariadb",
+                        "postgres"
+                      ]
+                    },
+                    "databases": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SqlDatabase"
+                      }
+                    },
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SqlSession"
+                      }
+                    }
+                  },
+                  "required": [
+                    "engine",
+                    "databases",
+                    "sessions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "sqlChange",
+        "summary": "Manage databases, tables, user grants and site assignments",
+        "description": "Owner only. Use schema to inspect up to 1000 columns. Table creation adds an automatic id key. Add and rotate return one-time credentials. Read grants SELECT. Write adds row-level insert, update and delete privileges. PostgreSQL uses the public schema. Drop requires the current nonempty uid and no users or assignments. The initial app database is protected.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Success"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SqlSchema"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SqlCredentials"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "create"
+                        ]
+                      },
+                      "database": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,23}$",
+                        "description": "Lowercase letters and digits. System names are reserved."
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "database"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "schema"
+                        ]
+                      },
+                      "database": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,23}$",
+                        "description": "Lowercase letters and digits. System names are reserved."
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "database"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "table"
+                        ]
+                      },
+                      "database": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,23}$",
+                        "description": "Lowercase letters and digits. System names are reserved."
+                      },
+                      "table": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,23}$",
+                        "description": "Lowercase letters and digits. System names are reserved."
+                      },
+                      "columns": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/SqlColumn"
+                        },
+                        "minItems": 1,
+                        "maxItems": 32
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "database",
+                      "table",
+                      "columns"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "link"
+                        ]
+                      },
+                      "database": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,23}$",
+                        "description": "Lowercase letters and digits. System names are reserved."
+                      },
+                      "site": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "database",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "add"
+                        ]
+                      },
+                      "database": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,23}$",
+                        "description": "Lowercase letters and digits. System names are reserved."
+                      },
+                      "user": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,15}$"
+                      },
+                      "level": {
+                        "type": "string",
+                        "enum": [
+                          "read",
+                          "write"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "database",
+                      "user",
+                      "level"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "access"
+                        ]
+                      },
+                      "database": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,23}$",
+                        "description": "Lowercase letters and digits. System names are reserved."
+                      },
+                      "login": {
+                        "type": "string",
+                        "pattern": "^sv_[a-z0-9_]{1,29}$"
+                      },
+                      "level": {
+                        "type": "string",
+                        "enum": [
+                          "read",
+                          "write"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "database",
+                      "login",
+                      "level"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "rotate"
+                        ]
+                      },
+                      "database": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,23}$",
+                        "description": "Lowercase letters and digits. System names are reserved."
+                      },
+                      "login": {
+                        "type": "string",
+                        "pattern": "^sv_[a-z0-9_]{1,29}$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "database",
+                      "login"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "revoke"
+                        ]
+                      },
+                      "database": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,23}$",
+                        "description": "Lowercase letters and digits. System names are reserved."
+                      },
+                      "login": {
+                        "type": "string",
+                        "pattern": "^sv_[a-z0-9_]{1,29}$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "database",
+                      "login"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "drop"
+                        ]
+                      },
+                      "database": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,23}$",
+                        "description": "Lowercase letters and digits. System names are reserved."
+                      },
+                      "uid": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "database",
+                      "uid"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/databases/{id}/dump/{name}": {
+      "get": {
+        "operationId": "sqlExport",
+        "summary": "Export a SQL or PostgreSQL custom dump",
+        "description": "Owner only. Size limit 16 MiB. Export covers PostgreSQL public schema or MySQL and MariaDB tables and data. MySQL-family exports exclude triggers, events and routines.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SqlDump"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]{0,23}$",
+              "description": "Lowercase letters and digits. System names are reserved."
+            }
+          }
+        ]
+      }
+    },
+    "/databases/{id}/import": {
+      "post": {
+        "operationId": "sqlImport",
+        "summary": "Preview or restore a dump in a fresh database",
+        "description": "Owner only. Provide either native dump data or a pending identifier from /database-links. Review target, size and SHA-256, then resubmit the same request with digest. Import executes the supplied dump. Only use trusted files. Successful pending imports attach the new database to the original site.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applied": {
+                      "type": "boolean"
+                    },
+                    "digest": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "database": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9]{0,23}$",
+                      "description": "Lowercase letters and digits. System names are reserved."
+                    },
+                    "engine": {
+                      "type": "string",
+                      "enum": [
+                        "mysql",
+                        "mariadb",
+                        "postgres"
+                      ]
+                    },
+                    "site": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$",
+                      "nullable": true
+                    },
+                    "bytes": {
+                      "type": "integer"
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "applied",
+                    "digest",
+                    "database",
+                    "engine",
+                    "site",
+                    "bytes",
+                    "sha256"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "database": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,23}$",
+                        "description": "Lowercase letters and digits. System names are reserved."
+                      },
+                      "data": {
+                        "type": "string",
+                        "format": "byte",
+                        "description": "Native dump encoded as base64, at most 16 MiB before encoding."
+                      },
+                      "digest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "database",
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "database": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]{0,23}$",
+                        "description": "Lowercase letters and digits. System names are reserved."
+                      },
+                      "pending": {
+                        "type": "string"
+                      },
+                      "digest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "database",
+                      "pending"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
               }
             }
           }
@@ -12217,6 +12997,13 @@
                 "operator"
               ]
             }
+          },
+          "databases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SqlDump"
+            },
+            "maxItems": 32
           }
         },
         "required": [
@@ -12240,7 +13027,8 @@
           "version": {
             "type": "integer",
             "enum": [
-              1
+              1,
+              2
             ]
           },
           "org": {
@@ -12265,6 +13053,323 @@
           "org",
           "plan",
           "sites"
+        ],
+        "additionalProperties": false
+      },
+      "SqlDump": {
+        "type": "object",
+        "properties": {
+          "engine": {
+            "type": "string",
+            "enum": [
+              "mysql",
+              "mariadb",
+              "postgres"
+            ]
+          },
+          "database": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{0,23}$",
+            "description": "Lowercase letters and digits. System names are reserved."
+          },
+          "data": {
+            "type": "string",
+            "format": "byte",
+            "description": "Native dump encoded as base64, at most 16 MiB before encoding."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "engine",
+          "database",
+          "data",
+          "sha256"
+        ],
+        "additionalProperties": false
+      },
+      "SqlSummary": {
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{0,23}$",
+            "description": "Lowercase letters and digits. System names are reserved."
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "mysql",
+              "mariadb",
+              "postgres"
+            ]
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "database",
+          "engine",
+          "bytes",
+          "sha256"
+        ],
+        "additionalProperties": false
+      },
+      "SqlColumn": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{0,23}$",
+            "description": "Lowercase letters and digits. System names are reserved."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "integer",
+              "decimal",
+              "boolean",
+              "timestamp"
+            ]
+          },
+          "nullable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "nullable"
+        ],
+        "additionalProperties": false
+      },
+      "SqlSchema": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "nullable": {
+                  "type": "string",
+                  "enum": [
+                    "YES",
+                    "NO"
+                  ]
+                }
+              },
+              "required": [
+                "table",
+                "name",
+                "kind",
+                "nullable"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "columns",
+          "truncated"
+        ],
+        "additionalProperties": false
+      },
+      "SqlCredentials": {
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": "string",
+            "pattern": "^sv_[a-z0-9_]{1,29}$"
+          },
+          "password": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{0,23}$",
+            "description": "Lowercase letters and digits. System names are reserved."
+          }
+        },
+        "required": [
+          "login",
+          "password",
+          "database"
+        ],
+        "additionalProperties": false
+      },
+      "SqlUser": {
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": "string",
+            "pattern": "^sv_[a-z0-9_]{1,29}$"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ]
+          }
+        },
+        "required": [
+          "login",
+          "level"
+        ],
+        "additionalProperties": false
+      },
+      "SqlDatabase": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{0,23}$",
+            "description": "Lowercase letters and digits. System names are reserved."
+          },
+          "uid": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SqlUser"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "bytes",
+          "users"
+        ],
+        "additionalProperties": false
+      },
+      "SqlSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "user": {
+            "type": "string",
+            "nullable": true
+          },
+          "database": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "nullable": true
+          },
+          "seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "user",
+          "database",
+          "state",
+          "seconds"
+        ],
+        "additionalProperties": false
+      },
+      "SqlLink": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "mysql",
+              "mariadb",
+              "postgres"
+            ]
+          },
+          "database": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{0,23}$",
+            "description": "Lowercase letters and digits. System names are reserved."
+          },
+          "site": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+          }
+        },
+        "required": [
+          "id",
+          "engine",
+          "database",
+          "site"
+        ],
+        "additionalProperties": false
+      },
+      "SqlPending": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+          },
+          "database": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{0,23}$",
+            "description": "Lowercase letters and digits. System names are reserved."
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "mysql",
+              "mariadb",
+              "postgres"
+            ]
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "id",
+          "site",
+          "database",
+          "engine",
+          "bytes",
+          "sha256"
         ],
         "additionalProperties": false
       }

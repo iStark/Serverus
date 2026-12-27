@@ -64,6 +64,11 @@ window.serverusFeatures = ({
     }
   }
   async function load(current) {
+    if (current === 'databases') await loadSql()
+    else {
+      sqlTarget = ''
+      catalog = null
+    }
     const projects = overview().projects
     if (current === 'files') {
       managed =
@@ -156,7 +161,268 @@ window.serverusFeatures = ({
       <div class="file-footer"><small>${canEdit() ? L.fileHelp : L.viewer}</small>${!canEdit() || readError ? '' : btn('fx-save', L.save, 'upload', 'primary')}</div>
       </div></div></section>`
   }
+
+  // Owner-only database tools use the existing transport and credential dialog.
+  let sqlState = { links: [], pending: [], sites: [] },
+    sqlTarget = '',
+    catalog,
+    sqlError = '',
+    sqlHosts = []
+  const reviews = new WeakMap()
+  const sqlPath = () => 'databases/' + sqlTarget
+  const labelLevel = (level) => (level === 'write' ? L.sqlWrite : L.sqlRead)
+  const sqlName = (label, name = 'database', max = 24) =>
+    `<label>${label}<input required name="${name}" maxlength="${max}" pattern="[a-z][a-z0-9]*" autocomplete="off"></label>`
+  const sqlForm = (op, title, inside, submit, name = '') =>
+    show(title, `<form id="fx-sql-${op}" data-name="${esc(name)}">${inside}${controls(submit)}</form>`)
+  const sqlRole = (level) =>
+    `<label>${L.role}<select name="level"><option value="read">${L.sqlRead}</option><option value="write" ${level === 'write' ? 'selected' : ''}>${L.sqlWrite}</option></select></label>`
+  const sqlBase = (name) => catalog.databases.find((b) => b.name === name)
+  const sqlIdentity = (login) => catalog.databases.find((b) => b.users.some((u) => u.login === login))
+  const sqlLink = (name) => sqlState.links.find((v) => v.id === sqlTarget && v.database === name)
+  const sqlButton = (action, title, art, name, style = '') => btn('fx-sql-' + action, title, art, style, name)
+
+  async function loadSql() {
+    sqlState = await request('database-links')
+    catalog = null
+    sqlError = ''
+    if (sqlTarget) {
+      try {
+        catalog = await request(sqlPath())
+      } catch (e) {
+        sqlError = e.message
+      }
+    }
+  }
+
+  function sqlQueue() {
+    const drafts = sqlState.pending.map(
+      (d) => `<div class="sql-line">
+      <div><b>${esc(d.database)} · ${esc(engines[d.engine])}</b><small>${esc(d.site)} · ${size(d.bytes)}</small></div>
+      <div class="tools">${sqlButton('pending', L.sqlImport, 'upload', d.id)}${small('fx-sql-discard', L.delete, 'trash-2', d.id)}</div></div>`,
+    )
+    const links = sqlState.links.map(
+      (d, i) => `<div class="sql-line">
+      <div><b>${esc(d.site)} · ${esc(d.database)}</b><small>${esc(engines[d.engine])} · ${esc(sqlHosts.find((c) => c.id === d.id)?.name || d.id.slice(0, 12))}</small></div>
+      ${sqlButton('unlink', L.detach, 'x', String(i))}</div>`,
+    )
+    return (
+      (drafts.length
+        ? `<section class="box sql-panel"><h2>${L.sqlPending}</h2><p class="muted">${L.sqlPendingHelp}</p>${drafts.join('')}</section>`
+        : '') +
+      (links.length ? `<section class="box sql-panel"><h2>${L.sqlLinks}</h2>${links.join('')}</section>` : '')
+    )
+  }
+
+  function sqlPanel() {
+    const host = sqlHosts.find((c) => c.id === sqlTarget && c.running)
+    if (!host) return ''
+    const header = `<div class="box-title"><h2>${esc(host.name)}</h2><div class="tools">${small('fx-sql-open', L.refresh, 'refresh-cw', host.id)}${small('fx-sql-close', L.close, 'x')}</div></div>`
+    if (!catalog)
+      return `<section class="box sql-panel" id="sql-catalog">${header}<p class="note">${esc(sqlError || L.wait)}</p></section>`
+    const bases = catalog.databases
+      .map((b) => {
+        const assigned = sqlLink(b.name)
+        const users = b.users
+          .map(
+            (
+              u,
+            ) => `<div class="sql-line sql-user"><div><b>${esc(u.login)}</b><small>${labelLevel(u.level)}</small></div>
+       <div class="tools">${small('fx-sql-access', L.role, 'sliders-horizontal', u.login)}${small('fx-sql-rotate', L.sqlRotate, 'key-round', u.login)}${small('fx-sql-revoke', L.revoke, 'trash-2', u.login)}</div></div>`,
+          )
+          .join('')
+        return `<article class="sql-base"><div class="sql-line"><div><b>${icon('database')} ${esc(b.name)}</b><small>${size(b.bytes)} · ${L.users} ${b.users.length}${assigned ? ' · ' + esc(assigned.site) : ''}</small></div>
+        <div class="tools">${sqlButton('schema', L.sqlTables, 'layers', b.name)}${sqlButton('add', L.userCreate, 'user-round', b.name)}${!assigned ? sqlButton('link', L.attach, 'globe', b.name) : ''}
+        ${sqlButton('dump', L.sqlDump, 'download', b.name)}${b.uid && !assigned && !b.users.length ? small('fx-sql-drop', L.delete, 'trash-2', b.name) : ''}</div></div>${users}</article>`
+      })
+      .join('')
+    const sessions = catalog.sessions
+      .map(
+        (s) =>
+          `<div class="sql-line"><b>#${esc(s.id)} · ${esc(s.user || '—')}</b><small>${esc(s.database || '—')} · ${esc(s.state || '—')} · ${esc(s.seconds)} s</small></div>`,
+      )
+      .join('')
+    return `<section class="box sql-panel" id="sql-catalog">${header}<div class="buttons">${sqlButton('create', L.sqlCreate, 'plus', '', 'primary')}${sqlButton('import', L.sqlImport, 'upload')}</div>
+      ${bases}<details><summary>${L.processes} · ${catalog.sessions.length}</summary>${sessions}</details></section>`
+  }
+
+  function sqlColumn() {
+    return `<div class="sql-column">
+      ${sqlName(L.sqlColumn, 'column')}
+      <label>${L.sqlType}<select name="kind">${['text', 'integer', 'decimal', 'boolean', 'timestamp'].map((k) => `<option value="${k}">${k.toUpperCase()}</option>`).join('')}</select></label>
+      <label class="check"><input type="checkbox" name="nullable">NULL</label>
+      ${small('fx-sql-less', L.delete, 'x')}</div>`
+  }
+  async function sqlAct(op, n) {
+    if (op === 'schema') {
+      const { columns, truncated } = await request(sqlPath(), { action: 'schema', database: n })
+      const tables = new Map()
+      for (const row of columns) {
+        if (!tables.has(row.table)) tables.set(row.table, [])
+        tables
+          .get(row.table)
+          .push(
+            `<div class="sql-line"><b>${esc(row.name)}</b><small>${esc(row.kind)} ${row.nullable === 'YES' ? 'NULL' : 'NOT NULL'}</small></div>`,
+          )
+      }
+      const list = [...tables]
+        .map(
+          ([table, cols]) =>
+            `<details class="sql-base"><summary>${esc(table)} · ${cols.length}</summary>${cols.join('')}</details>`,
+        )
+        .join('')
+      return show(
+        n + ' · ' + L.sqlTables,
+        sqlButton('table', L.sqlTableNew, 'plus', n, 'primary') +
+          `<div class="sql-panel">${list || '<p>' + L.sqlEmpty + '</p>'}${truncated ? '<p>' + L.sqlTruncated + '</p>' : ''}</div>`,
+      )
+    }
+    if (op === 'table')
+      return sqlForm(
+        op,
+        n + ' · ' + L.sqlTableNew,
+        sqlName(L.sqlTable, 'table') +
+          `<p>${L.sqlName} ${L.sqlPrimary}</p><div id="sql-columns">${sqlColumn()}</div>` +
+          sqlButton('more', L.sqlColumn, 'plus'),
+        L.create,
+        n,
+      )
+    if (op === 'more') {
+      if ($('#sql-columns').children.length < 32)
+        $('#sql-columns').insertAdjacentHTML('beforeend', sqlColumn())
+      return
+    }
+    if (op === 'open' || op === 'close') {
+      sqlTarget = op === 'open' ? n : ''
+      await loadSql()
+      render()
+      return $('#sql-catalog')?.scrollIntoView?.({ block: 'nearest' })
+    }
+    if (op === 'create') return sqlForm(op, L.sqlCreate, sqlName(L.dbName) + `<p>${L.sqlName}</p>`, L.create)
+    if (op === 'add')
+      return sqlForm(
+        op,
+        L.userCreate + ' · ' + n,
+        sqlName(L.username, 'user', 16) + sqlRole('read') + `<p>${L.sqlGrantHelp}</p>`,
+        L.create,
+        n,
+      )
+    if (op === 'access') {
+      const u = sqlIdentity(n).users.find((u) => u.login === n)
+      return sqlForm(op, n, sqlRole(u.level) + `<p>${L.sqlGrantHelp}</p>`, L.save, n)
+    }
+    if (op === 'link') {
+      if (!sqlState.sites.length)
+        return show(L.attach, `<p>${L.freeSlot}</p>` + btn('go', L.accounts, 'users', '', 'accounts'))
+      return sqlForm(
+        op,
+        L.attach + ' · ' + n,
+        `<label>${L.siteName}<select name="site">${sqlState.sites.map((s) => `<option>${esc(s)}</option>`).join('')}</select></label><p>${L.sqlLinkHelp}</p>`,
+        L.attach,
+        n,
+      )
+    }
+    if (op === 'unlink' || op === 'discard') {
+      const row = op === 'unlink' ? sqlState.links[+n] : sqlState.pending.find((d) => d.id === n)
+      if (
+        !window.confirm(
+          (op === 'unlink' ? L.detach : L.delete) + ' · ' + row.site + ' / ' + row.database + '?',
+        )
+      )
+        return
+      const { id, site, database, sha256 } = row
+      await request(
+        'database-links',
+        op === 'unlink' ? { action: op, id, site, database } : { action: op, id, sha256 },
+      )
+      return done(L.updated)
+    }
+    if (op === 'dump') {
+      if (demo) return show(L.sqlDump, `<p>${L.demoNote}</p>`)
+      const result = await request(sqlPath() + '/dump/' + n)
+      return window.serverusTransfer.save(n + (result.engine === 'postgres' ? '.dump' : '.sql'), result.data)
+    }
+    if (op === 'import' || op === 'pending') {
+      if (demo) return show(L.sqlImport, `<p>${L.demoNote}</p>`)
+      const entry = sqlState.pending.find((d) => d.id === n)
+      const targets = entry && sqlHosts.filter((c) => c.running && c.image.split(':')[0] === entry.engine)
+      if (entry && !targets.length)
+        return show(L.sqlImport, `<p>${L.sqlNeedServer} · ${engines[entry.engine]}</p>`)
+      const source = entry
+        ? `<p>${esc(entry.site)} · ${esc(entry.database)} · ${size(entry.bytes)}</p><label>${L.containerName}<select name="cid">${targets.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>`
+        : `<label>${catalog.engine === 'postgres' ? 'pg_dump · .dump' : 'SQL · .sql'}<input name="file" type="file" required></label>`
+      return sqlForm(
+        op,
+        L.sqlImport,
+        source + sqlName(L.dbName) + `<p>${L.sqlName}</p><p>${L.sqlFormat}</p>`,
+        L.bundleReview,
+        n,
+      )
+    }
+    if (op === 'drop' || op === 'rotate' || op === 'revoke') {
+      if (!window.confirm({ drop: L.delete, rotate: L.sqlRotate, revoke: L.revoke }[op] + ' · ' + n + '?'))
+        return
+      return sqlChange(op, n, op === 'drop' ? { uid: sqlBase(n).uid } : {})
+    }
+  }
+  async function sqlChange(action, key, fields) {
+    const base = ['access', 'rotate', 'revoke'].includes(action) ? sqlIdentity(key) : null
+    const result = await request(sqlPath(), {
+      action,
+      database: base?.name || key,
+      ...(base ? { login: key } : {}),
+      ...fields,
+    })
+    await done()
+    if (result.password)
+      return show(
+        result.database,
+        `<p>${L.dbSecret}</p>` +
+          code('db-info', result.login + '\n' + result.password) +
+          btn('close', L.close),
+      )
+  }
+  async function sqlSubmit(form, fields) {
+    const action = form.id.slice(7),
+      key = form.dataset.name
+    if (action === 'table') {
+      const columns = [...form.querySelectorAll('.sql-column')].map((row) => ({
+        name: row.querySelector('input[name=column]').value,
+        kind: row.querySelector('select').value,
+        nullable: row.querySelector('input[name=nullable]').checked,
+      }))
+      await request(sqlPath(), { action, database: key, table: fields.table, columns })
+      return sqlAct('schema', key)
+    }
+    if (action === 'import' || action === 'pending') {
+      const cid = fields.cid || sqlTarget
+      const payload = {
+        database: fields.database,
+        ...(action === 'pending'
+          ? { pending: key }
+          : { data: await window.serverusTransfer.encode(fields.file, L, false) }),
+      }
+      const review = await request('databases/' + cid + '/import', payload)
+      sqlForm(
+        'apply',
+        L.sqlImport,
+        `<p>${esc(sqlHosts.find((c) => c.id === cid).name)} / ${esc(review.database)} · ${size(review.bytes)}</p>${code('sql-sha', review.sha256)}<p>${L.sqlTrust}</p>`,
+        L.sqlImport,
+      )
+      reviews.set($('#fx-sql-apply'), { cid, payload: { ...payload, digest: review.digest } })
+      return
+    }
+    if (action === 'apply') {
+      const { cid, payload } = reviews.get(form)
+      await request('databases/' + cid + '/import', payload)
+      sqlTarget = cid
+      return done(L.updated)
+    }
+    return sqlChange(action, key, fields)
+  }
+
   function databases(containers) {
+    sqlHosts = containers
     const rows = containers.filter((c) => Object.hasOwn(engines, c.image.split(':')[0]))
     return `<section class="db-grid">${Object.entries(engines)
       .map(
@@ -172,12 +438,12 @@ window.serverusFeatures = ({
                 (
                   c,
                 ) => `<div class="docker-row"><div><b>${esc(c.name)}</b><small>${esc(c.image)} · ${esc(c.ports || L.noPorts)}</small></div>
-      ${status(c.running)}<div class="tools">${c.running && /^(mysql|mariadb):/.test(c.image) ? btn('fx-pma', 'phpMyAdmin', null, '', c.id) : ''}${c.running ? small('docker-stop', L.stop, 'square', c.id) : small('docker-start', L.start, 'play', c.id) + small('fx-drop', L.delete, 'trash-2', c.id)}</div></div>`,
+      ${status(c.running)}<div class="tools">${c.running && /^(mysql|mariadb|postgres):/.test(c.image) ? sqlButton('open', L.sqlManage, 'settings', c.id) : ''}${c.running && /^(mysql|mariadb):/.test(c.image) ? btn('fx-pma', 'phpMyAdmin', null, '', c.id) : ''}${c.running ? small('docker-stop', L.stop, 'square', c.id) : small('docker-start', L.start, 'play', c.id) + small('fx-drop', L.delete, 'trash-2', c.id)}</div></div>`,
               )
               .join('')
           : `<p class="note">${L.dbHelp}</p>`
       }
-      </section><p class="muted">${L.dbVolume}</p>`
+      </section>${sqlPanel()}${sqlQueue()}<p class="muted">${L.dbVolume}</p>`
   }
   function nodes() {
     const projects = overview().projects
@@ -200,6 +466,7 @@ window.serverusFeatures = ({
 
   async function submit(form) {
     const data = new FormData(form)
+    if (form.id.startsWith('fx-sql-')) return sqlSubmit(form, Object.fromEntries(data))
     const name = String(data.get('name') || '').trim()
     switch (form.id) {
       case 'fx-batch': {
@@ -269,6 +536,7 @@ window.serverusFeatures = ({
   }
 
   async function act(a, n) {
+    if (a.startsWith('fx-sql-')) return sqlAct(a.slice(7), n)
     if (
       [
         'fx-new',
@@ -470,6 +738,7 @@ window.serverusFeatures = ({
     files,
     nodes,
     databases,
+    sqlQueue,
     act,
     load,
     choose,

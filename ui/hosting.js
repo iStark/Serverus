@@ -166,6 +166,9 @@ window.serverusHosting = ({
           L.tier + ' · ' + esc(q.plan),
           `<p>${L.sites} · ${q.slots}　 ${L.space} · ${q.mib} ${q.files ? '　' + L.files + ' · ' + q.files : ''}</p>` +
             (q.limits ? `<b>${esc(q.domain)} · SFTP ${q.port}</b>${limitsSummary(q.limits)}` : '') +
+            (q.databases?.length
+              ? `<p>${L.databases} · ${q.databases.map((d) => esc(d.engine + ' / ' + d.database)).join(', ')}</p>`
+              : '') +
             (q.tls ? note(esc(tlsLabel(q.tls))) : '') +
             (q.app
               ? `<p>CMS · ${esc(q.app.name)} · ${esc(q.app.kind)} · ${esc({ pending: L.wait, running: L.running, stopped: L.stopped, failed: L.failed }[q.app.state])}</p>`
@@ -448,7 +451,11 @@ window.serverusHosting = ({
       )
       .join('')
     return (
-      card(L.bundleTitle, note(L.bundleHelp) + rows, btn('hc-import', L.restore, 'upload')) +
+      card(
+        L.bundleTitle,
+        note(L.bundleHelp) + note(L.sqlPendingHelp) + rows,
+        btn('hc-import', L.restore, 'upload'),
+      ) +
       card(
         L.backups,
         note(L.backupHelp) +
@@ -680,8 +687,14 @@ window.serverusHosting = ({
     if (action === 'applybundle') {
       const payload = bundles.get(form)
       if (!payload) throw Error(L.backupInvalid)
-      await request('account-backups', payload)
-      return done(L.updated)
+      const restored = await request('account-backups', payload)
+      await done(L.updated)
+      if (restored.sites.some((s) => s.databases?.length))
+        return show(
+          L.sqlPending,
+          note(L.sqlPendingHelp) + btn('go', L.databases, 'database', '', 'databases'),
+        )
+      return
     }
     if (action === 'import') {
       let copy
@@ -705,6 +718,9 @@ window.serverusHosting = ({
                 s.domain.key,
                 'DNS · ' + s.records,
               ].join('\n'),
+            ...(s.databases || []).map(
+              (d) => d.engine + ' / ' + d.database + ' · ' + size(d.bytes) + ' · SHA-256 ' + d.sha256,
+            ),
             ...Object.entries(s.members).map(([m, r]) => m + ' · ' + L[r]),
           ]
             .filter(Boolean)

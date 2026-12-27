@@ -2194,3 +2194,67 @@ nav button,
     grid-template-columns: 1fr;
   }
 }
+
+.sql-panel {
+  margin-top: 20px;
+  overflow-wrap: anywhere;
+}
+.sql-panel h2, .sql-panel .box-title {
+  margin-bottom: 14px;
+}
+.sql-base, .sql-panel details {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.sql-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.sql-line, .sql-panel .tools, .docker-row .tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.sql-line {
+  padding: 8px 0;
+  justify-content: space-between;
+}
+.sql-line b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.sql-line small {
+  display: block;
+  margin-top: 4px;
+}
+.sql-user {
+  background: var(--soft);
+  padding: 10px 14px;
+  border-radius: 12px;
+  margin-top: 6px;
+}
+@media (max-width: 700px) {
+  .docker-row .tools {grid-column: 1 / -1;}
+  .sql-line .btn, .docker-row .btn {padding: 9px 11px; font-size: 13px; white-space: normal;}
+  .sql-line .tools {max-width: 100%;}
+}
+
+.sql-column {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 1fr) auto auto;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.sql-column label {min-width: 0; margin: 0;}
+.sql-column .check {align-self: center;}
+.sql-panel .buttons {display: flex; flex-wrap: wrap; gap: 8px;}
+@media (max-width: 540px) {
+  .sql-column {grid-template-columns: repeat(2, minmax(0, 1fr));}
+  .sql-column .square {justify-self: end;}
+}

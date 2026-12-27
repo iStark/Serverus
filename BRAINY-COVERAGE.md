@@ -1,8 +1,8 @@
-# Hosting feature coverage in Serverus 0.17.0
+# Hosting feature coverage in Serverus 0.18.0
 
 This checklist tracks the 73 tasks visible in the reference [BrainyCP](https://brainycp.com/) section directory. The scope is that directory, including integrations that depend on a particular operating system. Other versions of BrainyCP may have additional functions.
 
-**21 available, 52 partial, 0 missing.** Available means an operator can perform the listed task within the stated scope. Partial means an important operation is missing, including cases with read-only diagnostics. Missing means there is no corresponding workflow. None of these labels certifies production readiness.
+**24 available, 49 partial, 0 missing.** Available means an operator can perform the listed task within the stated scope. Partial means an important operation is missing, including cases with read-only diagnostics. Missing means there is no corresponding workflow. None of these labels certifies production readiness.
 
 The sidebar and status strip are navigation aids. Serverus provides a searchable section directory, a system dashboard, host reports and linked panels. Continuous TCP state counts, individual port indicators and a single cluster-wide dashboard remain open. Local web rules and file scans apply to the embedded listener. External Caddy deployments have a separate configuration.
 
@@ -41,10 +41,10 @@ The sidebar and status strip are navigation aids. Serverus provides a searchable
 
 | # | Operator task | State | Scope and remaining work |
 | --- | --- | --- | --- |
-| 22 | MySQL and MariaDB management | Partial | Container lifecycle, persistent volumes and optional process list. Add users, grants, server tuning, dump and restore. |
+| 22 | MySQL and MariaDB management | Partial | Manage instances, databases, logins, grants, tables, sessions and logical backups. Server tuning, full backups of routines and events, and replication remain open. |
 | 23 | Manage phpMyAdmin | Available | Start or reopen phpMyAdmin on loopback for a running managed MySQL or MariaDB instance. Stop it in Docker. |
-| 24 | MySQL database | Partial | Provision a MySQL 8.4 instance with an application database and generated credentials. Add independent schema and user management. |
-| 25 | PostgreSQL database | Partial | Provision PostgreSQL 17 with an application database. Add independent database, role and permission management. |
+| 24 | MySQL database | Available | Create and drop managed databases, create and inspect tables, grant read or write access, rotate credentials and transfer data on MySQL 8.4. |
+| 25 | PostgreSQL database | Available | Manage PostgreSQL 17 databases, public schema tables, login roles, grants, rotation and custom-format dumps. |
 
 ## Mail
 
@@ -101,7 +101,7 @@ Mailbox operations require a configured Mailcow API with access to the selected 
 | 57 | Statistics processing tools | Available | Aggregate per-site HTTP and HTTPS counters by UTC hour. Retain 90 dates, chart five metrics and export CSV or JSON. Embedded static sites only. |
 | 58 | Logging | Partial | Site events, runtime logs and supported service journals. Add access logs, search, retention and export. |
 | 59 | Service monitoring | Partial | Show systemd unit state, startup mode and logs. Add health probes, alerting and recovery policies. |
-| 60 | MySQL Processlist | Partial | Read the local mysqladmin process list if available and authorized. Add authenticated selection of managed database instances. |
+| 60 | MySQL Processlist | Available | Choose a running MySQL or MariaDB instance to list up to 100 sessions with IDs, database names, users, state and elapsed time. SQL text is excluded. |
 | 61 | Webserver status | Partial | Runtime state, service checks and configuration diagnostics. Add request, worker and connection statistics. |
 | 62 | Server information | Available | Host, OS, kernel, uptime, CPU, memory, filesystems and network activity. |
 | 63 | S.M.A.R.T. monitoring | Partial | Discover devices through smartctl. Add health attributes, self-tests, history and alerts. |
@@ -117,8 +117,8 @@ Mailbox operations require a configured Mailcow API with access to the selected 
 
 | # | Operator task | State | Scope and remaining work |
 | --- | --- | --- | --- |
-| 66 | Configure backups | Partial | Schedule local and S3 copies of static releases. Export and restore grouped static releases, policies, domains and matching zone drafts. Add scheduled customer backups, database, mailbox, volume and workspace recovery. |
-| 67 | Transfers between servers | Partial | Link panels or transfer grouped static sites with a checksum and atomic restore into an empty organization. Add resumable transfer, external services and cutover. |
+| 66 | Configure backups | Partial | Schedule local and S3 copies of static releases. Export and restore grouped static releases, policies, domains, matching zone drafts and linked SQL dumps. Add scheduled customer backups, mailbox, volume and workspace recovery. |
+| 67 | Transfers between servers | Partial | Link panels or transfer grouped static sites with checksums and stage SQL dumps for reviewed import into new databases. Add resumable transfer, external services and cutover. |
 
 ## Network
 
@@ -145,4 +145,4 @@ Mailbox operations require a configured Mailcow API with access to the selected 
 
 ## Related DirectAdmin workflows
 
-The [DirectAdmin feature list](https://www.directadmin.com/features_list.php) includes reseller administration and support tickets. Serverus currently has organization owners, plans and scoped site users. Reseller delegation and a ticket queue remain open. The [Git Manager](https://docs.directadmin.com/other-hosting-services/git/index.html) also covers hosted repositories and webhook deployment. Serverus polls linked repositories for committed static assets. [Account backup and migration](https://docs.directadmin.com/directadmin/backup-restore-migration/index.html) still extends beyond the static sites and settings handled by Serverus customer backups.
+The [DirectAdmin feature list](https://www.directadmin.com/features_list.php) includes reseller administration and support tickets. Serverus currently has organization owners, plans and scoped site users. Reseller delegation and a ticket queue remain open. The [Git Manager](https://docs.directadmin.com/other-hosting-services/git/index.html) also covers hosted repositories and webhook deployment. Serverus polls linked repositories for committed static assets. [Account backup and migration](https://docs.directadmin.com/directadmin/backup-restore-migration/index.html) still extends beyond the static sites, settings and linked SQL dumps handled by Serverus customer backups.

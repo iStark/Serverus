@@ -19,9 +19,30 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.17.0',
+    version: '0.18.0',
     scope: null,
     containers: [
+      {
+        id: 'demo-shop-db',
+        name: 'shop-db',
+        image: 'mariadb:11.4',
+        running: true,
+        ports: '127.0.0.1:3309 → 3306/tcp',
+        catalog: [
+          { name: 'app', bytes: 196608, uid: '', users: [] },
+          {
+            name: 'orders',
+            bytes: 7823360,
+            uid: 'example',
+            columns: [
+              { table: 'orders', name: 'id', kind: 'bigint', nullable: 'NO' },
+              { table: 'orders', name: 'amount', kind: 'decimal(18,4)', nullable: 'NO' },
+              { table: 'orders', name: 'comment', kind: 'text', nullable: 'YES' },
+            ],
+            users: [{ login: 'sv_reports_demo', level: 'read' }],
+          },
+        ],
+      },
       {
         id: 'nginx-demo',
         name: 'local-gateway',
@@ -42,7 +63,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.17.0'
+  db.version = '0.18.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -1207,9 +1228,12 @@ function simulate(path, body) {
       result = { url: 'demo / ' + item.username }
     } else if (op === 'remove') a.members = a.members.filter((m) => m.username !== item.username)
     else if (op === 'detach') {
+      if (db.sqlLinks?.some((l) => l.site === item.site)) throw Error(L.sqlLinked)
       if (db.cms?.some((r) => r.site === item.site)) throw Error(L.cmsAssigned)
       a.sites = a.sites.filter((s) => s.site !== item.site)
     } else if (op === 'cancel') {
+      if (db.sqlLinks?.some((l) => a.sites.some((s) => s.org === item.org && s.site === l.site)))
+        throw Error(L.sqlLinked)
       if (db.cms?.some((r) => r.org === item.org)) throw Error(L.cmsAssigned)
       org.active = 0
       a.sites = a.sites.filter((s) => s.org !== item.org)
@@ -1291,6 +1315,78 @@ function simulate(path, body) {
     save()
     return { ok: true }
   }
+  if (area === 'database-links') {
+    if (scope) throw Error(L.ownerOnly)
+    db.sqlLinks ??= []
+    if (body?.action === 'unlink') {
+      db.sqlLinks = db.sqlLinks.filter(
+        (l) => l.id !== body.id || l.database !== body.database || l.site !== body.site,
+      )
+      save()
+    }
+    const sites = (db.accounts || simulate('accounts')).sites.map((s) => s.site)
+    return { links: db.sqlLinks, sites, pending: [] }
+  }
+  if (area === 'databases' && name) {
+    if (scope) throw Error(L.ownerOnly)
+    const host = db.containers.find((c) => c.id === name)
+    if (!host?.running) throw Error(L.sqlError)
+    const engine = host.image.split(':')[0]
+    const bases = (host.catalog ??= [{ name: 'app', uid: '', users: [], bytes: 0 }])
+    if (!body)
+      return {
+        engine,
+        databases: bases,
+        sessions: [{ id: 17, user: 'serverus', database: 'app', state: 'idle', seconds: 12 }],
+      }
+    const { action: op, database, level, user, login } = body
+    const base = bases.find((b) => b.name === database)
+    const links = (db.sqlLinks ??= [])
+    const linked = links.some((l) => l.id === name && l.database === database)
+    const row = base?.users.find((u) => u.login === login)
+    const fresh = () => Math.random().toString(36).slice(2, 10)
+    let reply = { ok: true }
+    if (op === 'create') {
+      if (base) throw Error(L.sqlExists)
+      if (
+        !/^[a-z][a-z0-9]{0,23}$/.test(database) ||
+        ['sys', 'postgres', 'mysql', 'template0', 'template1'].includes(database)
+      )
+        throw Error(L.sqlName)
+      bases.push({ name: database, uid: fresh(), users: [], bytes: 0 })
+    } else if (!base) throw Error(L.sqlName)
+    else if (op === 'schema') return { columns: base.columns || [], truncated: false }
+    else if (op === 'table') {
+      const existing = (base.columns ??= [])
+      if (
+        existing.some((c) => c.table === body.table) ||
+        new Set(['id', ...body.columns.map((c) => c.name)]).size !== body.columns.length + 1
+      )
+        throw Error(L.sqlName)
+      for (const field of [{ name: 'id', kind: 'bigint' }, ...body.columns])
+        existing.push({
+          table: body.table,
+          name: field.name,
+          kind: field.kind,
+          nullable: field.nullable ? 'YES' : 'NO',
+        })
+    } else if (op === 'link') {
+      if (linked) throw Error(L.sqlLinked)
+      links.push({ id: name, engine, database, site: body.site })
+    } else if (op === 'drop') {
+      if (linked || base.users.length || !base.uid || body.uid !== base.uid) throw Error(L.sqlLinked)
+      host.catalog = bases.filter((b) => b !== base)
+    } else if (op === 'add') {
+      const login = 'sv_' + user + '_' + fresh()
+      base.users.push({ login, level })
+      reply = { database, login, password: 'demo' }
+    } else if (!row) throw Error(L.sqlName)
+    else if (op === 'access') row.level = level
+    else if (op === 'rotate') reply = { database, login, password: 'demo-' + fresh() }
+    else if (op === 'revoke') base.users = base.users.filter((u) => u !== row)
+    save()
+    return reply
+  }
   if (area === 'databases') {
     if (scope) throw Error(L.ownerOnly)
     if (db.containers.some((c) => c.name === body.name)) throw Error(L.duplicateContainer)
@@ -1354,7 +1450,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.17.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.18.0', os: 'Linux' }
   }
 
   if (area === 'runtime' && name === 'install') {
@@ -1460,6 +1556,17 @@ function simulate(path, body) {
             app: { name: app.name, kind: app.kind, state: app.state },
           }
       }
+      const linked = db.sqlLinks?.filter((l) => l.site === scope) || []
+      if (linked.length) {
+        const plan = db.accounts.plans.find(
+          (p) =>
+            p.name ===
+            db.accounts.orgs.find((o) => o.name === db.accounts.sites.find((s) => s.site === scope)?.org)
+              ?.plan,
+        )
+        if (plan)
+          db.quota = { ...db.quota, plan: plan.name, mib: plan.mib, slots: plan.slots, databases: linked }
+      }
       db.scope = scope
       db.modules = null
       db.profile = null
@@ -1472,6 +1579,7 @@ function simulate(path, body) {
     if (action) {
       const row = db.containers.find((p) => p.id === name)
       if (!row) throw Error(window.demoStrings.missingContainer)
+      if (action === 'delete' && db.sqlLinks?.some((l) => l.id === name)) throw Error(L.sqlLinked)
       if (action === 'delete') db.containers = db.containers.filter((p) => p !== row)
       else row.running = action === 'start'
     } else if (body) {
@@ -1487,6 +1595,7 @@ function simulate(path, body) {
     return db.containers
   }
   if (area !== 'projects') throw Error(window.demoStrings.badMethod)
+  if (action === 'delete' && db.sqlLinks?.some((l) => l.site === name)) throw Error(L.sqlLinked)
   const prev = db.projects.find((p) => p.name === name)
   if (action && !prev) throw Error(window.demoStrings.missingProject)
   const time = Math.floor(Date.now() / 1000)

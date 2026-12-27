@@ -1,4 +1,4 @@
-# Serverus Local 0.17.0
+# Serverus Local 0.18.0
 
 Run PHP, Nginx, Apache or Node.js locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -10,9 +10,9 @@ Choose a build for your computer. Each wizard includes the panel and opens local
 
 | System | Installer | Open |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
-| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
-| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
 
 Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
 
@@ -21,20 +21,20 @@ Preview builds lack a publisher signature and Apple notarization. Your OS may bl
 **Windows x64, PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/install.ps1 | iex
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/install.ps1 | iex
 ```
 
 **Linux or macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/install.sh | sh
 ```
 
 Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
 
 The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
 
-For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.17.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
 
 ### Installation options
 
@@ -240,6 +240,21 @@ Each instance uses a loopback port, one CPU, up to 1 GiB RAM and its own named D
 
 For a running MySQL or MariaDB instance, select **phpMyAdmin** in **Databases**. The first start downloads [phpMyAdmin](https://docs.phpmyadmin.net/en/latest/setup.html#installing-using-docker) into a separate container on a per-database network. Open the loopback link on the Docker host and enter the database credentials. Stop the temporary web container under **Docker** when finished. Its network can remain attached to the database.
 
+### Manage SQL databases
+
+Choose **Databases → Manage** on a running Serverus MySQL 8.4, MariaDB 11.4 or PostgreSQL 17 container. The initial `app` database is protected from removal. **Create database** creates an independent logical database. Choose a name of up to 24 lowercase ASCII letters and digits beginning with a letter. The panel lists the initial database and the additional databases it created. Keep separate containers for customers who require separate server or network boundaries.
+
+- **Tables** lists up to 1,000 columns, types and nullability. Create a table with an automatic `id` primary key and 1–32 columns. Choose text, integer, decimal, boolean or timestamp. PostgreSQL uses the `public` schema.
+- **Add user** creates a unique login. Copy the generated password immediately. Read access grants SELECT. Write access adds INSERT, UPDATE and DELETE. PostgreSQL also grants sequence access and sets [default privileges](https://www.postgresql.org/docs/17/sql-alterdefaultprivileges.html) for future objects created by the panel owner. Existing grants to PUBLIC and privileges assigned outside the panel are independent. Treat the initial PostgreSQL `serverus` account as an administrator.
+- Change a login's access, rotate its password or revoke it with the controls beside the login. Disconnect existing sessions separately if immediate revocation is needed. **Processes** shows up to 100 connections with the current database, user, state and elapsed seconds. It omits query text.
+- **Assign site** includes this database in the customer's next manual backup. Named site members see only the database name and engine. Issue login credentials separately. Disconnect the database before detaching its site, cancelling the subscription or deleting the container. Remove all panel logins and assignments before dropping a database.
+
+### Transfer a database
+
+**Export** downloads a native backup of up to 16 MiB. MySQL and MariaDB use SQL with table definitions and data. Triggers, routines and events are excluded. PostgreSQL uses a custom-format dump of the public schema without owners or grants. Check complex views, extensions and other external dependencies separately.
+
+Choose **Import dump** on the matching engine and enter a fresh database name. Review the destination, file size and SHA-256 before confirming. Dumps can contain executable database instructions. Only restore trusted files and keep a separate copy. See the [PostgreSQL restore warning](https://www.postgresql.org/docs/17/app-pgrestore.html) and [MySQL noninteractive client options](https://dev.mysql.com/doc/refman/8.4/en/mysql-command-options.html). A failed import attempts to remove the new database. If cleanup fails, inspect the instance before retrying. Existing databases cannot be selected as import destinations.
+
 ## Link two panels
 
 On the target computer start Serverus Local and open **Server nodes → Issue code** as the owner. A code is valid for one hour and covers all static sites on that panel. Share it privately only with a trusted operator. It permits listing sites, creating new ones and starting, stopping or rolling back existing ones.
@@ -428,13 +443,16 @@ Open **Backups → Download backup** and store the JSON file privately on a sepa
 
 These backups exclude account settings, earlier versions, PHP workspaces, database containers, SFTP volumes and credentials. Stop Serverus and back up the entire profile separately for disaster recovery. Protect the profile like a password store.
 
-### Move a customer's static sites
+### Move a customer's sites and linked databases
 
-1. On the source panel open **Backups → Customer site backups**. Download one organization's JSON file and store it privately. It can contain up to 32 sites, 48 MiB of file contents across both releases, and 80 MiB of JSON. The per-release limits still apply.
-2. On the destination panel create an empty organization or select one with a suitable plan. Under **Customer site backups → Restore**, choose the export and review the proposed sites, SFTP keys, domains and DNS counts. Verify the source separately. The checksum detects damage and offers no proof of origin.
+1. On the source panel open **Backups → Customer site backups**. Download one organization's JSON file and store it privately. It can contain up to 32 sites, 48 MiB in total across both releases and all dumps, and 80 MiB of JSON. The per-release limits still apply.
+2. On the destination panel create an empty organization or select one with a suitable plan. Under **Customer site backups → Restore**, choose the export and review the proposed sites, SFTP keys, domains, DNS counts and database dumps. Verify the source separately. The checksum detects damage and offers no proof of origin.
 3. Confirm only after reviewing the data. A conflicting site, address reservation, port, domain, DNS draft or quota aborts the entire restore. Restored sites stay stopped. Review protections and reset directory passwords before starting sites. Reissue invitations to the intended users.
+4. Open **Databases → Databases awaiting restore**. Select a running instance of the same engine for each pending dump. Review the checksum and choose a new database name. Confirmation imports and associates the database with the restored site. Issue fresh database logins and update the application settings. A pending dump remains in the panel profile until successfully imported or explicitly discarded.
 
-Each site includes its current and optional previous release, local web rules, integrity baseline, blocked paths, ModSecurity draft, domain and site-specific limits. Only DNS drafts matching the configured domain exactly travel with the site. Nothing publishes DNS or deploys a container. Usernames and roles are a reference for invitations. The archive excludes login credentials, billing, provider keys, scheduled jobs, Git links, mail, databases, CMS volumes and SFTP volume contents. Site files can still contain private data. Transfer these files over a trusted channel.
+A site can carry up to 32 linked and pending dumps within the shared size limit. Start all linked database servers before exporting. A failed export stops the backup so it cannot silently omit an assigned database. Quiesce writes when a consistent point in time across multiple databases and site files matters. Archives with database dumps require Serverus 0.18.0 or later. This version still accepts earlier static site archives.
+
+Each site includes its current and optional previous release, local web rules, integrity baseline, blocked paths, ModSecurity draft, domain and site-specific limits. Only DNS drafts matching the configured domain exactly travel with the site. Nothing publishes DNS or deploys a container. Usernames and roles are a reference for invitations. The archive excludes login credentials, billing, provider keys, scheduled jobs, Git links, mail, unassigned databases, CMS volumes and SFTP volume contents. Site files and database contents can still contain private data. Transfer these files over a trusted channel.
 
 ### Schedule local and S3 copies
 

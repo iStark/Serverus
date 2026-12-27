@@ -386,7 +386,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     if (dockerError)
       return `<div class="box empty">${icon('container')}<h3>${L.dockerOffline}</h3><p>${L.dockerOfflineHelp}</p>${btn('refresh', L.retry, 'refresh-cw')}
     <a class="inline" href="https://docs.docker.com/get-docker/" target="_blank" rel="noopener noreferrer">${L.getDocker} ${icon('external-link')}</a>
-    <details><summary>${L.dockerResponse}</summary><pre>${esc(dockerError)}</pre></details></div>`
+    <details><summary>${L.dockerResponse}</summary><pre>${esc(dockerError)}</pre></details></div>${current==='databases'?features.sqlQueue():''}`
     if (!containers) return `<div class="box note">${L.dockerConnecting}</div>`
     if (current === 'databases') return features.databases(containers)
     const web = containers.filter(
@@ -925,6 +925,10 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     busy = true
     target.disabled = true
     try {
+      if(target.dataset.action==='fx-sql-less'){
+        if($('#sql-columns').children.length>1)target.closest('.sql-column')?.remove()
+        return
+      }
       if (target.dataset.action === 'ctl-delrow') {
         target.closest('.zone-row')?.remove()
         return
