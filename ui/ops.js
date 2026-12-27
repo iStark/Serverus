@@ -138,7 +138,7 @@ window.serverusOps = ({
     if (!archives) return note(esc(error))
     return (
       card(
-        L.autoBackup,
+        L.siteSchedule,
         note(L.backupPolicy) +
           (!archives.s3 ? note(L.s3Setup) : '') +
           archives.rules

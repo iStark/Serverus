@@ -1,4 +1,4 @@
-# Hosting feature coverage in Serverus 0.18.0
+# Hosting feature coverage in Serverus 0.19.0
 
 This checklist tracks the 73 tasks visible in the reference [BrainyCP](https://brainycp.com/) section directory. The scope is that directory, including integrations that depend on a particular operating system. Other versions of BrainyCP may have additional functions.
 
@@ -117,8 +117,8 @@ Mailbox operations require a configured Mailcow API with access to the selected 
 
 | # | Operator task | State | Scope and remaining work |
 | --- | --- | --- | --- |
-| 66 | Configure backups | Partial | Schedule local and S3 copies of static releases. Export and restore grouped static releases, policies, domains, matching zone drafts and linked SQL dumps. Add scheduled customer backups, mailbox, volume and workspace recovery. |
-| 67 | Transfers between servers | Partial | Link panels or transfer grouped static sites with checksums and stage SQL dumps for reviewed import into new databases. Add resumable transfer, external services and cutover. |
+| 66 | Configure backups | Partial | Schedule local and S3 backups per site or customer. Retain a configurable customer history, retry uploads and review or schedule an isolated restore of sites, settings and linked SQL dumps. Mailboxes, container volumes and development workspaces remain outside these backups. |
+| 67 | Transfers between servers | Partial | Link panels or transfer customer bundles, verify local or S3 copies and stage SQL dumps for reviewed import into new databases. Add resumable transfer, external services and cutover. |
 
 ## Network
 

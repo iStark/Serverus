@@ -2258,3 +2258,23 @@ nav button,
   .sql-column {grid-template-columns: repeat(2, minmax(0, 1fr));}
   .sql-column .square {justify-self: end;}
 }
+.backup-notes {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.backup-notes summary {
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--accent);
+}
+.host-box:has(.backup-notes) .tools {
+  justify-content: flex-end;
+  max-width: 100%;
+}
+#hc-recover input, #hc-recover select { min-width: 0; max-width: 100%; }
+@media (max-width: 1080px) {
+  .host-box:has(.backup-notes) .host-row {grid-template-columns: minmax(0, 1fr);}
+  .host-box:has(.backup-notes) .badge {display: none;}
+  .host-box:has(.backup-notes) .tools {justify-content: flex-start;}
+  .host-box:has(.backup-notes) .btn {font-size: 13px; padding: 9px 11px; white-space: normal;}
+}

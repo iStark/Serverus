@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.18.0',
+    version: '0.19.0',
     scope: null,
     containers: [
       {
@@ -63,7 +63,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.18.0'
+  db.version = '0.19.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -980,6 +980,91 @@ function simulate(path, body) {
     save()
     return { task: 'DEMO / ' + vm.node + ' / ' + vm.vmid }
   }
+  if (area === 'account-archives') {
+    if (scope) throw Error(L.ownerOnly)
+    if (!db.modules.snapshots) throw Error(L.moduleOff)
+    const a = (db.customerRuns ??= { s3: true, history: [], rules: [], jobs: [] })
+    const active = (name) => db.accounts.orgs.find((o) => o.name === name && o.active)
+    a.rules = a.rules.filter((r) => active(r.org))
+    for (const j of a.jobs) if (!active(j.target) && j.state === 'pending') j.state = 'cancelled'
+    if (!body) return a
+    const { action, org, hour, bucket = '', keep } = body
+    const now = Math.floor(Date.now() / 1000)
+    const id = 'demo-' + Date.now()
+    let result = { ok: true }
+    if (action === 'run') {
+      const owner = active(org)
+      const names = db.accounts.sites.filter((s) => s.org === org).map((s) => s.site)
+      const copies = db.projects.filter((p) => names.includes(p.name))
+      if (!copies.length) throw Error(L.bundleLimit)
+      const dumps = (db.sqlLinks || []).filter((l) => names.includes(l.site)).length
+      a.history.unshift({
+        id,
+        org,
+        bucket,
+        uploaded: !!bucket,
+        time: now,
+        sites: copies.length,
+        dumps,
+        bytes: owner.bytes,
+        copies,
+      })
+      const retain = a.rules.find((r) => r.org === org)?.keep ?? 7
+      a.history = a.history.filter(
+        (r, i, rows) =>
+          r.org !== org ||
+          rows.slice(0, i).filter((s) => s.org === org).length < retain ||
+          a.jobs.some((j) => j.state === 'pending' && j.archive === r.id),
+      )
+    } else if (action === 'restore') {
+      const { id: archive, target, prefix, remote, at } = body.destination
+      const record = a.history.find((r) => r.id === archive)
+      if (
+        !record ||
+        !active(target) ||
+        active(target).count ||
+        a.jobs.some((j) => j.state === 'pending' && j.target === target)
+      )
+        throw Error(L.recoveryBusy)
+      if (at != null && (at <= now || at > now + 2592000)) throw Error(L.recoveryTime)
+      const copies = record.copies.map((p) => ({
+        ...p,
+        running: false,
+        name: prefix ? prefix + '-' + p.name : p.name,
+      }))
+      if (copies.some((c) => db.projects.some((p) => p.name === c.name))) throw Error(L.duplicateProject)
+      if (copies.some((c) => !/^[a-z0-9][a-z0-9-]{0,47}$/.test(c.name))) throw Error(L.invalidName)
+      const sites = copies.map((c) => ({ name: c.name, members: {}, databases: [] }))
+      result = {
+        sites,
+        source: record.org,
+        target,
+        plan: active(target).plan,
+        bytes: record.bytes,
+        digest: 'demo',
+      }
+      if (body.digest) {
+        if (at) {
+          a.jobs.unshift({ id, archive, target, prefix, remote, at, state: 'pending', org: record.org })
+          result.queued = true
+        } else {
+          db.projects.push(...copies)
+          db.accounts.sites.push(...copies.map((p) => ({ site: p.name, org: target })))
+        }
+      }
+    } else if (action === 'cancel') {
+      const j = a.jobs.find((j) => j.id === body.id && j.state === 'pending')
+      if (!j) throw Error(L.staleRevision)
+      j.state = 'cancelled'
+    } else if (action === 'schedule' || action === 'pause') {
+      a.rules = a.rules.filter((r) => r.org !== org)
+      let next = Math.floor(now / 86400) * 86400 + hour * 3600
+      if (next <= now) next += 86400
+      if (action === 'schedule') a.rules.push({ org, hour, bucket, keep, next })
+    }
+    save()
+    return result
+  }
   if (area === 'archives') {
     const a = (db.archives ??= { s3: true, history: [], rules: [] })
     a.rules = a.rules.filter((r) => db.projects.some((p) => p.name === r.site))
@@ -1450,7 +1535,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.18.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.19.0', os: 'Linux' }
   }
 
   if (area === 'runtime' && name === 'install') {

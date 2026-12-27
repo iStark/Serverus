@@ -248,6 +248,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
   })
   const hosted = window.serverusHosting({
     L,
+    when,
     locale,
     btn,
     small,
@@ -627,7 +628,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
         ${member ? `<div class="demo-note">${esc(member.org)} / ${esc(member.username)} · ${L[member.role]} · ${esc(member.site)}</div>` : ''}<div class="title"><h1>${title}</h1>
           ${current === 'environments' ? btn('rt-catalog', L.rtManager, 'blocks') + btn('env-new', L.newEnv, 'plus', 'primary') : current === 'home' || current === 'sites' ? (client ? (canEdit() ? btn('update', L.updateSite, 'upload', 'primary', overview.scope) : '') : btn('create', L.createSite, 'plus', 'primary')) : current === 'docker' && containers ? btn('docker-create', L.newContainer, 'plus', 'primary') : ''}
         </div>
-        ${{ isolation: hosted.isolation, addresses: hosted.addresses, sections: control.sections, git: control.git, host: control.host, web: control.web, zones: control.zones, apps: commercial.render, mail: commercial.render, onboarding: commercial.render, publisher: commercial.render, cloud: workspace.cloud, gpu: workspace.gpu, security: workspace.security, services: services.services, assistant: services.assistant, catalog: () => '<div class="buttons app-tabs">' + btn('go', L.appsNav, 'blocks', '', 'apps') + btn('go', L.licenseNav, 'shield-check', '', 'publisher') + '</div>' + control.market() + ops.catalog(), monitor: ops.metrics, proxmox: ops.virtual, accounts: hosted.accounts, billing: hosted.billing, hosting: () => hosted.hosting() + services.dns() + ops.deploy(), backups: () => ops.schedule() + hosted.backups(), home, files: features.files, nodes: () => services.nodes() + features.nodes(), databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: () => dockerPage() + services.setup(), api: apiPage, settings }[current]()}
+        ${{ isolation: hosted.isolation, addresses: hosted.addresses, sections: control.sections, git: control.git, host: control.host, web: control.web, zones: control.zones, apps: commercial.render, mail: commercial.render, onboarding: commercial.render, publisher: commercial.render, cloud: workspace.cloud, gpu: workspace.gpu, security: workspace.security, services: services.services, assistant: services.assistant, catalog: () => '<div class="buttons app-tabs">' + btn('go', L.appsNav, 'blocks', '', 'apps') + btn('go', L.licenseNav, 'shield-check', '', 'publisher') + '</div>' + control.market() + ops.catalog(), monitor: ops.metrics, proxmox: ops.virtual, accounts: hosted.accounts, billing: hosted.billing, hosting: () => hosted.hosting() + services.dns() + ops.deploy(), backups: () => hosted.backups() + ops.schedule(), home, files: features.files, nodes: () => services.nodes() + features.nodes(), databases: dockerPage, sites: sitesPage, environments: environmentsPage, log: () => `<div class="box">${heading(L.history)}${events(50)}</div>`, docker: () => dockerPage() + services.setup(), api: apiPage, settings }[current]()}
       </main>
     </div><button class="shade" data-action="menu" aria-label="${L.closeMenu}"></button>`
     if (current === 'api' && enabled('mcp')) config()
@@ -733,27 +734,28 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
     if (busy) return
     busy = true
     const form = e.target
+    const formId = form.getAttribute('id') || ''
     const submit = form.querySelector('button:not([type])')
     const text = submit.textContent
     submit.disabled = true
     submit.textContent = L.wait
     try {
-      if (form.id.startsWith('ctl-')) return await control.submit(form)
-      if (form.id === 'rt-form') return await runtimeManager.submit(form)
-      if (form.id.startsWith('biz-')) return await commercial.submit(form)
-      if (form.id.startsWith('ws-')) return await workspace.submit(form)
-      if (form.id.startsWith('svc-')) return await services.submit(form)
-      if (form.id.startsWith('op-')) return await ops.submit(form)
-      if (form.id.startsWith('hc-')) return await hosted.submit(form)
-      if (form.id.startsWith('fx-')) return await features.submit(form)
-      if (form.id === 'site-form') {
+      if (formId.startsWith('ctl-')) return await control.submit(form)
+      if (formId === 'rt-form') return await runtimeManager.submit(form)
+      if (formId.startsWith('biz-')) return await commercial.submit(form)
+      if (formId.startsWith('ws-')) return await workspace.submit(form)
+      if (formId.startsWith('svc-')) return await services.submit(form)
+      if (formId.startsWith('op-')) return await ops.submit(form)
+      if (formId.startsWith('hc-')) return await hosted.submit(form)
+      if (formId.startsWith('fx-')) return await features.submit(form)
+      if (formId === 'site-form') {
         const name = form.dataset.name || form.elements.site.value.trim()
         if (!validName(name)) throw Error(L.invalidName)
         const data = await pack(form)
         await request('projects/' + name, data, 'PUT')
         await done(data.replace ? L.updated : L.created)
         detail(name)
-      } else if (form.id === 'env-form') {
+      } else if (formId === 'env-form') {
         const name = form.elements.project.value.trim()
         if (!validName(name)) throw Error(L.invalidName)
         await request('environments', {
@@ -763,7 +765,7 @@ window.serverusI18n.ready.then(({ L, locale, code: languageCode, picker }) => {
           services: new FormData(form).getAll('services'),
         })
         await envStart(name)
-      } else if (form.id === 'docker-form') {
+      } else if (formId === 'docker-form') {
         const name = form.elements.container.value.trim()
         if (!validName(name)) throw Error(L.invalidSlug)
         await request('containers', { name, image: form.elements.image.value })

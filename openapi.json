@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.18.0",
+    "version": "0.19.0",
     "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders. Owner setup and member links expire upon TOTP enrollment. Use the resulting session bearer for browser access. The local OS owner session remains available for CLI and MCP. The optional client portal listens on a separate loopback port behind HTTPS. Send browser requests to the configured HTTPS origin. It only accepts named members and offers a subset of the local API. An invitation authorizes TOTP enrollment only on that listener."
   },
   "servers": [
@@ -10916,21 +10916,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "snapshot": {
-                      "$ref": "#/components/schemas/CustomerSnapshot"
-                    },
-                    "sha256": {
-                      "type": "string",
-                      "pattern": "^[a-f0-9]{64}$"
-                    }
-                  },
-                  "required": [
-                    "snapshot",
-                    "sha256"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CustomerHistoryBundle"
                 }
               }
             }
@@ -10975,110 +10961,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "applied": {
-                      "type": "boolean"
-                    },
-                    "digest": {
-                      "type": "string",
-                      "pattern": "^[a-f0-9]{64}$"
-                    },
-                    "target": {
-                      "type": "string",
-                      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
-                    },
-                    "plan": {
-                      "type": "string",
-                      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
-                    },
-                    "bytes": {
-                      "type": "integer"
-                    },
-                    "sites": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "name": {
-                            "type": "string",
-                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
-                          },
-                          "domain": {
-                            "type": "object",
-                            "properties": {
-                              "site": {
-                                "type": "string",
-                                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
-                              },
-                              "domain": {
-                                "type": "string"
-                              },
-                              "address": {
-                                "type": "string",
-                                "format": "ipv4"
-                              },
-                              "port": {
-                                "type": "integer",
-                                "minimum": 1024,
-                                "maximum": 65535
-                              },
-                              "key": {
-                                "type": "string",
-                                "description": "OpenSSH Ed25519 public key without comments."
-                              }
-                            },
-                            "required": [
-                              "site",
-                              "domain",
-                              "address",
-                              "port",
-                              "key"
-                            ],
-                            "additionalProperties": false,
-                            "nullable": true
-                          },
-                          "records": {
-                            "type": "integer"
-                          },
-                          "members": {
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "string",
-                              "enum": [
-                                "editor",
-                                "viewer",
-                                "operator"
-                              ]
-                            }
-                          },
-                          "databases": {
-                            "type": "array",
-                            "items": {
-                              "$ref": "#/components/schemas/SqlSummary"
-                            }
-                          }
-                        },
-                        "required": [
-                          "name",
-                          "domain",
-                          "records",
-                          "members",
-                          "databases"
-                        ],
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "required": [
-                    "applied",
-                    "digest",
-                    "target",
-                    "plan",
-                    "bytes",
-                    "sites"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CustomerRestoreReview"
                 }
               }
             }
@@ -11875,6 +11758,562 @@
                     "additionalProperties": false
                   }
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account-archives": {
+      "get": {
+        "operationId": "listCustomerArchives",
+        "summary": "List daily schedules, customer archives and recovery jobs",
+        "description": "Owner only. Requires the snapshots module. Includes pending jobs and the 30 most recent completed, cancelled or failed jobs. Timestamps are Unix seconds.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "org": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "hour": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 23
+                          },
+                          "keep": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 30
+                          },
+                          "bucket": {
+                            "type": "string",
+                            "maxLength": 63,
+                            "description": "Optional bucket name on the serverus remote. An empty value selects only local storage."
+                          },
+                          "next": {
+                            "type": "integer"
+                          },
+                          "failed": {
+                            "type": "integer",
+                            "enum": [
+                              0,
+                              1
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Panel language key for the last failure."
+                          }
+                        },
+                        "required": [
+                          "org",
+                          "hour",
+                          "keep",
+                          "bucket",
+                          "next",
+                          "failed",
+                          "reason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                          },
+                          "org": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "time": {
+                            "type": "integer"
+                          },
+                          "bytes": {
+                            "type": "integer"
+                          },
+                          "sites": {
+                            "type": "integer"
+                          },
+                          "dumps": {
+                            "type": "integer"
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "bucket": {
+                            "type": "string",
+                            "maxLength": 63,
+                            "description": "Optional bucket name on the serverus remote. An empty value selects only local storage."
+                          },
+                          "uploaded": {
+                            "type": "integer",
+                            "enum": [
+                              0,
+                              1
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "org",
+                          "time",
+                          "bytes",
+                          "sites",
+                          "dumps",
+                          "sha256",
+                          "bucket",
+                          "uploaded"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                          },
+                          "archive": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                          },
+                          "org": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "target": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "at": {
+                            "type": "integer"
+                          },
+                          "remote": {
+                            "type": "integer",
+                            "enum": [
+                              0,
+                              1
+                            ]
+                          },
+                          "prefix": {
+                            "type": "string",
+                            "maxLength": 46,
+                            "description": "Optional site prefix for isolated copies without domains, DNS, SFTP or domain-specific quotas."
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "done",
+                              "failed",
+                              "cancelled"
+                            ]
+                          },
+                          "finished": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Panel language key for the last failure."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "archive",
+                          "org",
+                          "target",
+                          "at",
+                          "remote",
+                          "prefix",
+                          "state",
+                          "finished",
+                          "reason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "s3": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "rules",
+                    "history",
+                    "jobs",
+                    "s3"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "manageCustomerArchives",
+        "summary": "Back up or restore an organization",
+        "description": "Owner only. Schedules use UTC. Local retention defaults to seven without a rule. The bucket has its own lifecycle. A failed S3 upload leaves a local copy for retry. For restore, submit a destination first. Review the returned sites, database dumps and settings. Submit the same destination with its digest to apply now or queue once. The agent rechecks the archive, target and plan at execution. Existing sites are never overwritten. SQL dumps require separate approval. Use the job ID to cancel.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{32}$"
+                        },
+                        "sites": {
+                          "type": "integer"
+                        },
+                        "dumps": {
+                          "type": "integer"
+                        },
+                        "bytes": {
+                          "type": "integer"
+                        },
+                        "uploaded": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "sites",
+                        "dumps",
+                        "bytes",
+                        "uploaded"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "$ref": "#/components/schemas/CustomerHistoryBundle"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CustomerRestoreReview"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "queued": {
+                          "type": "boolean"
+                        },
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{32}$"
+                        },
+                        "at": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Future Unix timestamp within the next 30 days. Omit for immediate recovery."
+                        }
+                      },
+                      "required": [
+                        "queued",
+                        "id",
+                        "at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "schedule"
+                        ]
+                      },
+                      "org": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "hour": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 23
+                      },
+                      "keep": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 30
+                      },
+                      "bucket": {
+                        "type": "string",
+                        "maxLength": 63,
+                        "description": "Optional bucket name on the serverus remote. An empty value selects only local storage."
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "org",
+                      "hour",
+                      "keep"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "pause"
+                        ]
+                      },
+                      "org": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "org"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "run"
+                        ]
+                      },
+                      "org": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                      },
+                      "bucket": {
+                        "type": "string",
+                        "maxLength": 63,
+                        "description": "Optional bucket name on the serverus remote. An empty value selects only local storage."
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "org"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "download"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{32}$"
+                      },
+                      "remote": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "retry"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{32}$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "restore"
+                        ]
+                      },
+                      "destination": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                          },
+                          "target": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                          },
+                          "remote": {
+                            "type": "boolean"
+                          },
+                          "prefix": {
+                            "type": "string",
+                            "maxLength": 46,
+                            "description": "Optional site prefix for isolated copies without domains, DNS, SFTP or domain-specific quotas."
+                          },
+                          "at": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "Future Unix timestamp within the next 30 days. Omit for immediate recovery."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "target"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "digest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "destination"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "cancel"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{32}$"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "examples": {
+                "daily": {
+                  "value": {
+                    "action": "schedule",
+                    "org": "studio",
+                    "hour": 3,
+                    "keep": 7,
+                    "bucket": "my-backups"
+                  }
+                },
+                "preview": {
+                  "value": {
+                    "action": "restore",
+                    "destination": {
+                      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "target": "empty",
+                      "prefix": "trial",
+                      "remote": true
+                    }
+                  }
+                }
               }
             }
           }
@@ -13369,6 +13808,133 @@
           "database",
           "engine",
           "bytes",
+          "sha256"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerRestoreReview": {
+        "type": "object",
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "target": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+          },
+          "plan": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                },
+                "domain": {
+                  "type": "object",
+                  "properties": {
+                    "site": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+                    },
+                    "domain": {
+                      "type": "string"
+                    },
+                    "address": {
+                      "type": "string",
+                      "format": "ipv4"
+                    },
+                    "port": {
+                      "type": "integer",
+                      "minimum": 1024,
+                      "maximum": 65535
+                    },
+                    "key": {
+                      "type": "string",
+                      "description": "OpenSSH Ed25519 public key without comments."
+                    }
+                  },
+                  "required": [
+                    "site",
+                    "domain",
+                    "address",
+                    "port",
+                    "key"
+                  ],
+                  "additionalProperties": false,
+                  "nullable": true
+                },
+                "records": {
+                  "type": "integer"
+                },
+                "members": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "enum": [
+                      "editor",
+                      "viewer",
+                      "operator"
+                    ]
+                  }
+                },
+                "databases": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SqlSummary"
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "domain",
+                "records",
+                "members",
+                "databases"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "source": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+          }
+        },
+        "required": [
+          "applied",
+          "digest",
+          "target",
+          "plan",
+          "bytes",
+          "sites"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerHistoryBundle": {
+        "type": "object",
+        "properties": {
+          "snapshot": {
+            "$ref": "#/components/schemas/CustomerSnapshot"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "snapshot",
           "sha256"
         ],
         "additionalProperties": false

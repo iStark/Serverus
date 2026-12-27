@@ -1,14 +1,14 @@
 #!/bin/sh
-# Serverus 0.18.0. Run with sh, or pass options after sh -s --.
+# Serverus 0.19.0. Run with sh, or pass options after sh -s --.
 (
     set -eu
     umask 077
-    base='https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases'
+    base='https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases'
     case "$(uname -s)/$(uname -m)" in
-        Linux/x86_64|Linux/amd64) platform=Linux-x64; sha=362a1c29ae39b0d56402605d6e7cae72052b8139276680245a7755ce7d8d2b75 ;;
-        Linux/aarch64|Linux/arm64) platform=Linux-arm64; sha=5d0242439df4e1a8efbe12b32e5b2151feb1b6c6a9570fbc2ed0bc7a08dcc3c3 ;;
-        Darwin/x86_64) platform=macOS-x64; sha=b1b7ff56da0f05399118a85ff5d4a3e286359ab2abf3f310ed4bb4926a31b124 ;;
-        Darwin/arm64) platform=macOS-arm64; sha=ead9f21a435ebd8ef82cfb1f242011ef9a14387b7a5da6eb340835e5de97bfe8 ;;
+        Linux/x86_64|Linux/amd64) platform=Linux-x64; sha=deeae202180bd42e361f6d797af624c02495fbe3007a44a0c468b8d37e87263c ;;
+        Linux/aarch64|Linux/arm64) platform=Linux-arm64; sha=f00cc8bb71904cee61ade914ed0ef188fc1691621d89bbe6487fb6af3379a072 ;;
+        Darwin/x86_64) platform=macOS-x64; sha=4aa8ee4d723c55a585f6d5e476770a191150e42bef48c85a87fad021c6f1ecb9 ;;
+        Darwin/arm64) platform=macOS-arm64; sha=273423156e02e26219c582f20bdd4a49337f352a53b98d79b5094ca241d1eb7c ;;
         *) echo "Unsupported platform: $(uname -sm)" >&2; exit 1 ;;
     esac
     agent=false

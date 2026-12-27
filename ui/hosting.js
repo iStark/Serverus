@@ -1,6 +1,7 @@
 window.serverusHosting = ({
   L,
   locale,
+  when,
   btn,
   small,
   icon,
@@ -438,24 +439,93 @@ window.serverusHosting = ({
       )
     )
   }
-  function backups() {
-    const rows = active()
-      .filter((o) => o.count)
-      .map((o) =>
+  let archives
+  const archiveRow = (id) => archives.history.find((r) => r.id === id)
+  function customerHistory() {
+    if (!archives) return ''
+    const status = {
+      pending: L.recoveryWaiting,
+      done: L.recoveryDone,
+      cancelled: L.recoveryCancelled,
+      failed: L.failed,
+    }
+    const jobs = archives.jobs
+      .map((j) =>
         row(
-          'users',
-          o.name,
-          `${o.plan} · ${o.count} · ${size(o.bytes)}`,
-          btn('hc-bundle', L.backupGet, 'download', '', o.name),
+          'history',
+          j.org + ' → ' + j.target + (j.prefix ? ' / ' + j.prefix + '-…' : ''),
+          [status[j.state], when(j.at), j.remote ? 'S3' : L.localCopy, j.reason && L[j.reason]]
+            .filter(Boolean)
+            .join(' · '),
+          j.state === 'pending' ? btn('hc-stopjob', L.recoveryCancel, 'x', '', j.id) : '',
+        ),
+      )
+      .join('')
+    const rows = archives.history
+      .map((r) =>
+        row(
+          'hard-drive',
+          r.org + ' · ' + when(r.time),
+          [
+            size(r.bytes),
+            L.sites + ' ' + r.sites,
+            L.databases + ' ' + r.dumps,
+            r.bucket && (r.uploaded ? 'S3' : L.failed) + ' / ' + r.bucket,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          small('hc-saved', L.localCopy, 'download', r.id) +
+            (r.uploaded
+              ? btn('hc-cloud', 'S3', 'download', '', r.id)
+              : r.bucket
+                ? btn('hc-retry', L.customerRetry, 'refresh-cw', '', r.id)
+                : '') +
+            btn('hc-recover', L.restore, 'history', '', r.id),
         ),
       )
       .join('')
     return (
+      (jobs ? card(L.recoveryJobs, note(L.recoveryNotice) + jobs) : '') +
+      (rows ? card(L.customerRuns, rows) : '')
+    )
+  }
+  function customerBackup(o) {
+    const rule = archives?.rules.find((r) => r.org === o.name)
+    const details = [o.plan, L.sites + ' ' + o.count, size(o.bytes)]
+    if (rule)
+      details.push(
+        (rule.failed ? (L[rule.reason] || L.failed) + ' · ' : '') +
+          String(rule.hour).padStart(2, '0') +
+          ':00 UTC',
+        L.localCopy + ' × ' + rule.keep + (rule.bucket ? ' · S3 / ' + rule.bucket : ''),
+        L.nextRun + ' ' + when(rule.next),
+      )
+    const actions = archives
+      ? btn('hc-savecopy', L.runBackup, 'plus', '', o.name) +
+        btn('hc-daily', L.schedule, 'history', '', o.name) +
+        (rule ? small('hc-pausedaily', L.pauseBackup, 'x', o.name) : '')
+      : ''
+    return row(
+      'users',
+      o.name,
+      details.join(' · '),
+      actions + small('hc-bundle', L.backupGet, 'download', o.name),
+    )
+  }
+  function backups() {
+    const rows = active()
+      .filter((o) => o.count || archives?.rules.some((r) => r.org === o.name))
+      .map(customerBackup)
+      .join('')
+    return (
       card(
         L.bundleTitle,
-        note(L.bundleHelp) + note(L.sqlPendingHelp) + rows,
+        (archives ? note(L.customerPolicy) : '') +
+          rows +
+          `<details class="backup-notes"><summary>${L.customerIncludes}</summary>${note(L.bundleHelp)}${note(L.sqlPendingHelp)}</details>`,
         btn('hc-import', L.restore, 'upload'),
       ) +
+      customerHistory() +
       card(
         L.backups,
         note(L.backupHelp) +
@@ -520,6 +590,69 @@ window.serverusHosting = ({
             ) +
             note(L.replanHelp),
           L.replan,
+        )
+      }
+      case 'daily':
+      case 'savecopy': {
+        const rule = archives.rules.find((r) => r.org === n)
+        const title = op === 'daily' ? L.schedule : L.runBackup
+        const hourly =
+          `<label>${L.dailyUtc}<select required name="hour">${Array.from({ length: 24 }, (_, i) => `<option value="${i}" ${i === (rule?.hour ?? 3) ? 'selected' : ''}>${String(i).padStart(2, '0')}:00</option>`).join('')}</select></label>` +
+          input('keep', L.customerKeep, `type="number" min="1" max="30" value="${rule?.keep ?? 7}"`)
+        return form(
+          op,
+          n + ' · ' + title,
+          `<input type="hidden" name="org" value="${esc(n)}">` +
+            (op === 'daily' ? hourly : '') +
+            (archives.s3 || rule?.bucket
+              ? `<label>${L.bucket}<input name="bucket" autocomplete="off" maxlength="63" value="${esc(rule?.bucket || '')}"></label>`
+              : note(L.s3Setup)) +
+            note(L.bundleHelp) +
+            note(L.customerPolicy),
+          op === 'daily' ? L.save : title,
+        )
+      }
+      case 'pausedaily':
+        await request('account-archives', { action: 'pause', org: n })
+        return done()
+      case 'stopjob':
+        if (!window.confirm(L.recoveryCancel + ' · ' + archives.jobs.find((j) => j.id === n).target + '?'))
+          return
+        await request('account-archives', { action: 'cancel', id: n })
+        return done()
+      case 'retry':
+        await request('account-archives', { action: 'retry', id: n })
+        return done()
+      case 'saved':
+      case 'cloud': {
+        if (demo) return show(L.bundleTitle, note(L.demoNote))
+        const copy = await request('account-archives', { action: 'download', id: n, remote: op === 'cloud' })
+        return download(copy.snapshot.org + '-' + n + '.serverus.json', JSON.stringify(copy))
+      }
+      case 'recover': {
+        const row = archiveRow(n)
+        const targets = active().filter(
+          (o) => !o.count && !archives.jobs.some((j) => j.state === 'pending' && j.target === o.name),
+        )
+        if (!targets.length)
+          return show(L.bundleTitle, note(L.bundleEmpty) + btn('go', L.accounts, 'users', '', 'accounts'))
+        const sources = [['local', L.localCopy]]
+        if (row.uploaded) sources.push(['remote', 'S3 / ' + row.bucket])
+        return form(
+          op,
+          row.org + ' · ' + when(row.time),
+          `<input type="hidden" name="id" value="${esc(n)}">` +
+            options('source', L.source, sources) +
+            options(
+              'target',
+              L.org,
+              targets.map((o) => [o.name, o.name + ' · ' + o.plan]),
+            ) +
+            `<label>${L.recoveryPrefix}<input maxlength="46" autocomplete="off" name="prefix" placeholder="test"></label>` +
+            note(L.recoveryCopy) +
+            `<label>${L.recoveryAt}<input type="datetime-local" name="at"></label>` +
+            note(L.recoveryNotice),
+          L.bundleReview,
         )
       }
       case 'bundle':
@@ -676,19 +809,81 @@ window.serverusHosting = ({
       }
     }
   }
+  function reviewBundle(check, payload, source) {
+    const details = check.sites
+      .map((s) =>
+        [
+          s.name,
+          s.domain &&
+            [
+              s.domain.domain,
+              s.domain.address,
+              'SFTP ' + s.domain.port,
+              s.domain.key,
+              'DNS · ' + s.records,
+            ].join('\n'),
+          ...(s.databases || []).map(
+            (d) => d.engine + ' / ' + d.database + ' · ' + size(d.bytes) + ' · SHA-256 ' + d.sha256,
+          ),
+          ...Object.entries(s.members).map(([m, r]) => m + ' · ' + L[r]),
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      )
+      .join('\n\n')
+    const dest = payload.destination
+    const submit = dest?.at ? L.recoveryQueue : L.recoveryNow
+    const selected = dest
+      ? note(esc((dest.remote ? 'S3' : L.localCopy) + ' · ' + (dest.at ? when(dest.at) : L.recoveryNow))) +
+        note(L.recoveryNotice)
+      : ''
+    show(
+      L.bundleReview,
+      `<form id="hc-applybundle"><b>${esc(source)} → ${esc(check.target)} · ${esc(check.plan)} · ${size(check.bytes)}</b>${selected}${code('bundle-list', details)}${note(L.bundleWarning)}<div class="buttons"><button class="btn primary">${submit}</button>${btn('close', L.cancel)}</div></form>`,
+    )
+    bundles.set(document.querySelector('#hc-applybundle'), { ...payload, digest: check.digest })
+  }
   async function submit(form) {
-    const action = form.id.slice(3)
+    const action = form.getAttribute('id').slice(3)
     const v = Object.fromEntries(new FormData(form))
     if (action.startsWith('t-')) return saveTenant(action.slice(2), v)
     if (action === 'tls') {
       const info = await request('tls', { action: 'check', site: v.site, daily: !!v.daily })
       return done(tlsLabel(info))
     }
+    if (action === 'savecopy' || action === 'daily') {
+      if (action === 'daily') {
+        v.hour = Number(v.hour)
+        v.keep = Number(v.keep)
+      }
+      try {
+        await request('account-archives', { action: action === 'daily' ? 'schedule' : 'run', ...v })
+      } catch (error) {
+        if (action === 'savecopy' && v.bucket && error.message === L.s3Error) {
+          await done()
+        }
+        throw error
+      }
+      return done()
+    }
+    if (action === 'recover') {
+      const destination = {
+        id: v.id,
+        remote: v.source === 'remote',
+        target: v.target,
+        prefix: v.prefix.trim(),
+      }
+      if (v.at) destination.at = Math.floor(new Date(v.at).getTime() / 1000)
+      const payload = { action: 'restore', destination }
+      const check = await request('account-archives', payload)
+      return reviewBundle(check, payload, check.source)
+    }
     if (action === 'applybundle') {
       const payload = bundles.get(form)
       if (!payload) throw Error(L.backupInvalid)
-      const restored = await request('account-backups', payload)
-      await done(L.updated)
+      const restored = await request(payload.destination ? 'account-archives' : 'account-backups', payload)
+      if (restored.queued) return done(L.recoveryWaiting)
+      await done(L.recoveryDone)
       if (restored.sites.some((s) => s.databases?.length))
         return show(
           L.sqlPending,
@@ -706,33 +901,7 @@ window.serverusHosting = ({
       }
       const payload = { target: v.target, sha256: copy?.sha256, snapshot: copy?.snapshot }
       const check = await request('account-backups', payload)
-      const details = check.sites
-        .map((s) =>
-          [
-            s.name,
-            s.domain &&
-              [
-                s.domain.domain,
-                s.domain.address,
-                'SFTP ' + s.domain.port,
-                s.domain.key,
-                'DNS · ' + s.records,
-              ].join('\n'),
-            ...(s.databases || []).map(
-              (d) => d.engine + ' / ' + d.database + ' · ' + size(d.bytes) + ' · SHA-256 ' + d.sha256,
-            ),
-            ...Object.entries(s.members).map(([m, r]) => m + ' · ' + L[r]),
-          ]
-            .filter(Boolean)
-            .join('\n'),
-        )
-        .join('\n\n')
-      show(
-        L.bundleReview,
-        `<form id="hc-applybundle"><b>${esc(copy.snapshot.org)} → ${esc(check.target)} · ${esc(check.plan)} · ${size(check.bytes)}</b>${code('bundle-list', details)}${note(L.bundleWarning)}<div class="buttons"><button class="btn primary">${L.restore}</button>${btn('close', L.cancel)}</div></form>`,
-      )
-      bundles.set(document.querySelector('#hc-applybundle'), { ...payload, digest: check.digest })
-      return
+      return reviewBundle(check, payload, copy.snapshot.org)
     }
     if (action === 'restore') {
       let copy
@@ -777,6 +946,8 @@ window.serverusHosting = ({
   async function load(page) {
     activeTab = page
     if (['accounts', 'billing', 'hosting', 'backups'].includes(page)) data = await request('accounts')
+    if (page === 'backups')
+      archives = overview().modules?.snapshots ? await request('account-archives') : null
     if (page === 'hosting') {
       const result = await request('hosting')
       domains = result.domains

@@ -1,4 +1,4 @@
-# Serverus Local 0.18.0
+# Serverus Local 0.19.0
 
 Run PHP, Nginx, Apache or Node.js locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
@@ -10,9 +10,9 @@ Choose a build for your computer. Each wizard includes the panel and opens local
 
 | System | Installer | Open |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
-| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
-| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
 
 Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
 
@@ -21,20 +21,20 @@ Preview builds lack a publisher signature and Apple notarization. Your OS may bl
 **Windows x64, PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/install.ps1 | iex
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/install.ps1 | iex
 ```
 
 **Linux or macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/install.sh | sh
 ```
 
 Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
 
 The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
 
-For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.18.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.19.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
 
 ### Installation options
 
@@ -454,7 +454,23 @@ A site can carry up to 32 linked and pending dumps within the shared size limit.
 
 Each site includes its current and optional previous release, local web rules, integrity baseline, blocked paths, ModSecurity draft, domain and site-specific limits. Only DNS drafts matching the configured domain exactly travel with the site. Nothing publishes DNS or deploys a container. Usernames and roles are a reference for invitations. The archive excludes login credentials, billing, provider keys, scheduled jobs, Git links, mail, unassigned databases, CMS volumes and SFTP volume contents. Site files and database contents can still contain private data. Transfer these files over a trusted channel.
 
-### Schedule local and S3 copies
+### Schedule customer backups and recovery
+
+Open **Backups → Customer site backups** as the owner. Choose **Schedule** beside an active organization with assigned sites. Select a daily UTC hour, keep 1–30 recent local copies and optionally enter a bucket. Use the private rclone configuration below. **Back up now** adds an entry to **Customer backup history**. The download icon beside the customer exports a one-off JSON file outside that history.
+
+Every run captures the assigned static sites and their linked or pending SQL dumps. The limits and exclusions above apply. A missing database server stops capture. No incomplete bundle is added. A local file is synced to disk before upload. If the upload fails, fix the configuration and select **Retry S3 upload** on the saved copy. New objects use `serverus/<instance>/accounts/<organization>/<id>.json` inside the bucket. Downloads and restores verify the recorded SHA-256 digest.
+
+The local window defaults to seven without a schedule. Rotation occurs on the next saved copy and includes manual runs. Pending recovery jobs keep their source in history through rotation. S3 lifecycle rules are independent. Retain the remote object until a remote recovery has finished. The panel does not delete remote objects. If the profile or its history is lost, download the trusted JSON from storage and use the customer file import.
+
+1. Choose **Restore** on a saved copy. Select local storage or a successful S3 upload and choose an active organization with no sites.
+2. To rehearse on the source panel, enter a prefix such as `trial`. The site `shop` becomes `trial-shop`. This mode omits domains, SFTP details, site-specific hosting limits and DNS drafts. Leave the prefix empty to keep the original names and settings. Existing names cannot be overwritten.
+3. Leave the date empty for immediate recovery or choose one local date and time within the next 30 days. Review the proposed names, settings and SQL dumps before confirming. You can cancel a pending restore from **Restore jobs**.
+4. Keep the agent running. When restarted, it catches up once per overdue daily rule and processes overdue restores. Disabling scheduled backups pauses both. Each restore rechecks the approved archive, plan, limits and conflicts. A failed job needs a fresh review. Refresh the page to see the result.
+5. Restored sites stay stopped. Import pending databases separately, issue new credentials, verify the files and start the sites when ready. Backup archives contain private data and are not encrypted by Serverus. Restrict access to local storage and the bucket.
+
+The [API](openapi.json) exposes these controls at `GET` and `POST /account-archives`. The owner submits the same restore destination twice, first for review and then with the returned digest.
+
+### Schedule local and S3 copies of individual sites
 
 In **Backups**, select a static site and choose **Back up now** or set a daily UTC hour. Keep the bucket field empty for local storage only. Leave Serverus running for scheduled jobs. On restart it catches up once per overdue rule. **Stop schedule** removes the rule. Disabling scheduled backups in the module store preserves the rules and pauses execution.
 
