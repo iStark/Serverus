@@ -1,8 +1,8 @@
-# Hosting feature coverage in Serverus 0.21.0
+# Hosting feature coverage in Serverus 0.22.0
 
 This checklist tracks the 73 tasks visible in the reference [BrainyCP](https://brainycp.com/) section directory. The scope is that directory, including integrations that depend on a particular operating system. Other versions of BrainyCP may have additional functions.
 
-**24 available, 49 partial, 0 missing.** Available means an operator can perform the listed task within the stated scope. Partial means an important operation is missing, including cases with read-only diagnostics. Missing means there is no corresponding workflow. None of these labels certifies production readiness.
+**25 available, 48 partial, 0 missing.** Available means an operator can perform the listed task within the stated scope. Partial means an important operation is missing, including cases with read-only diagnostics. Missing means there is no corresponding workflow. None of these labels certifies production readiness.
 
 The sidebar and status strip are navigation aids. Serverus provides a searchable section directory, a system dashboard, host reports and linked panels. Continuous TCP state counts, individual port indicators and a single cluster-wide dashboard remain open. Local web rules and file scans apply to the embedded listener. External Caddy deployments have a separate configuration.
 
@@ -23,15 +23,15 @@ The sidebar and status strip are navigation aids. Serverus provides a searchable
 | # | Operator task | State | Scope and remaining work |
 | --- | --- | --- | --- |
 | 8 | Install web server | Available | The runtime manager prepares Nginx or Apache with a supported native environment or Docker. |
-| 9 | Install and configure PHP | Available | Choose PHP 8.3, 8.4 or 8.5, extensions, memory and upload limits per managed workspace. |
+| 9 | Install and configure PHP | Available | Choose PHP 8.3, 8.4 or 8.5, extensions, OPcache, memory, execution time and upload limits per workspace. Add Memcached as a separate optional Docker service. |
 | 10 | Remove web server and PHP | Partial | Stop or archive a workspace. Add dependency-aware removal of shared runtime packages. |
 | 11 | Directory password | Available | Protect one static path or the entire local site with a password over HTTPS. |
 | 12 | HTTP redirect | Available | Redirect local HTTP requests to the matching HTTPS listener. |
 | 13 | Site redirects | Partial | Temporary path redirects within a local site. Add permanent rules, wildcard hosts and external targets. |
 | 14 | Website optimization | Available | Enable gzip, private cache expiry and variant ETags per local static site. Measure compression savings and conditional cache hits. |
 | 15 | Error pages | Partial | Choose a custom local 404 file. Add configurable handling of other HTTP error codes. |
-| 16 | Individual virtual host configuration | Partial | Per-project runtime settings and generated hosting configuration. Add validated custom vhost directives and rollback on reload failure. |
-| 17 | Configure user.ini | Partial | Set selected PHP options per workspace. Add per-directory overrides and show effective settings. |
+| 16 | Individual virtual host configuration | Partial | Configure the document root, index order, fallbacks, Nginx limits, PHP-FPM and TLS per domain. Apply a reviewed deployment. Automatic rollback after a failed reload remains open. |
+| 17 | Configure user.ini | Partial | Set selected PHP options per workspace and domain. Add per-directory overrides and effective configuration inspection. |
 | 18 | ModSecurity | Partial | Save and export an Apache VirtualHost policy with detection, blocking and numeric CRS exclusions. Tested on Linux x64 with Apache, ModSecurity 2 and OWASP CRS. Add live installation, reload and event review. |
 | 19 | Sites | Available | Create, deploy, edit, stop, start, roll back and remove local sites. Linux hosting uses a separate reviewed deployment. |
 | 20 | Cloudflare | Partial | Preview and update a single DNS-only A record or add missing A, AAAA, CNAME, MX and TXT sets in a reviewed batch. Add proxy settings, replacement and cache operations. |
@@ -86,7 +86,7 @@ Mailbox operations require a configured Mailcow API with access to the selected 
 | 47 | Install CMS for user | Partial | Assign WordPress or Joomla to one customer site with separate volumes, generated database credentials and container limits. Customers see the state. Finish CMS administrator setup and public routing separately. |
 | 48 | File manager | Available | Browse, edit, upload, download, copy, rename and delete static site files. Managed workspaces allow edits to existing public text files. |
 | 49 | SSH server | Partial | The SFTP deployment enforces public-key authentication and allows key replacement. Add separate SSH shell accounts, session audit and server policies. |
-| 50 | CRON | Partial | View available timers or crontab and schedule supported backups. Add scoped job creation, editing and execution history. |
+| 50 | CRON | Available | Create, edit, pause, run and remove scoped UTC jobs. View the last 20 results. Supported tasks cover local backups, file integrity and origin TLS checks. Host crontabs remain read-only and arbitrary commands are excluded. |
 | 51 | FTP server | Partial | Run explicit passive FTPS for versioned static sites. Issue expiring site credentials, enforce read or edit access and quotas, check certificate fingerprints and revoke accounts. Docker domains use SFTP. Third-party certificates and persistent FTPS service configuration remain open. Plaintext FTP is intentionally disabled. |
 | 52 | Web shell | Partial | Inspect a release in an owner-only read-only console with bounded sessions and command logging. Interactive OS shells and delegated customer terminals remain outside this scope. |
 
@@ -110,7 +110,7 @@ Mailbox operations require a configured Mailcow API with access to the selected 
 
 | # | Operator task | State | Scope and remaining work |
 | --- | --- | --- | --- |
-| 64 | Service certificates | Partial | Caddy can issue certificates for deployed domains. Check origin trust and expiry manually or daily. Add central service assignment, renewal controls and replacement. |
+| 64 | Service certificates | Partial | Select public or internal Caddy issuance per domain and check origin trust and expiry manually, daily or through CRON. Add central service assignment, renewal controls and replacement. |
 | 65 | User certificates | Partial | Download local public certificates and show the latest origin check to each customer. Add customer import, ACME management and external alerts. |
 
 ## Backup

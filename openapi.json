@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Serverus Local",
-    "version": "0.21.0",
+    "version": "0.22.0",
     "description": "Serverus listens on IPv4 loopback only. Supply the temporary bearer token from the session file or a client link. Timestamps are Unix seconds. The optional X-Serverus-Lang header selects the language for application errors (en, zh, ru, de, fr, pl, ja). English is the default. A persistent user link authenticates one named account. Viewers can inspect a single site, editors can additionally upload and modify files, and operators can also start, stop and roll back. Administration requires an owner session. An operator can also receive a separate organization-wide grant for billing and VPS orders. Owner setup and member links expire upon TOTP enrollment. Use the resulting session bearer for browser access. The local OS owner session remains available for CLI and MCP. The optional client portal listens on a separate loopback port behind HTTPS. Send browser requests to the configured HTTPS origin. It only accepts named members and offers a subset of the local API. An invitation authorizes TOTP enrollment only on that listener."
   },
   "servers": [
@@ -904,14 +904,15 @@
                   "services": {
                     "type": "array",
                     "uniqueItems": true,
-                    "maxItems": 4,
+                    "maxItems": 5,
                     "items": {
                       "type": "string",
                       "enum": [
                         "mysql",
                         "mariadb",
                         "postgres",
-                        "redis"
+                        "redis",
+                        "memcached"
                       ]
                     }
                   }
@@ -2788,7 +2789,7 @@
                     "domains": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/HostDomain"
+                        "$ref": "#/components/schemas/ConfiguredDomain"
                       }
                     },
                     "tls": {
@@ -2796,10 +2797,22 @@
                       "additionalProperties": {
                         "$ref": "#/components/schemas/OriginTLS"
                       }
+                    },
+                    "revisions": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "defaults": {
+                      "$ref": "#/components/schemas/VirtualHost"
                     }
                   },
                   "required": [
-                    "domains"
+                    "domains",
+                    "defaults",
+                    "revisions"
                   ],
                   "additionalProperties": false
                 }
@@ -2826,7 +2839,7 @@
       "post": {
         "operationId": "hostingAction",
         "summary": "Configure, check or export a Linux hosting stack",
-        "description": "Owner only. Add needs an assigned site. Check resolves the configured hostname using the OS resolver. Export returns DNS records and a Docker Compose document for separate deployment. Remove forgets the configuration locally. These actions never change public DNS or start or stop external containers. An address in the managed pool must be shared or reserved for the organization that owns the site.",
+        "description": "Owner only. Add needs an assigned site. Check resolves the configured hostname using the OS resolver. Export returns DNS records and a Docker Compose document for separate deployment. Remove forgets the configuration locally. These actions never change public DNS or start or stop external containers. An address in the managed pool must be shared or reserved for the organization that owns the site. Configure a domain with the revision from GET /hosting. Omitting vhost or passing null restores the original template. Review and apply the new deployment digest separately. Root paths are relative to the SFTP public directory. Internal TLS requires client trust in the Caddy root.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2904,6 +2917,101 @@
                     },
                     "required": [
                       "action"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "configure"
+                        ]
+                      },
+                      "site": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "vhost": {
+                        "type": "object",
+                        "properties": {
+                          "root": {
+                            "type": "string",
+                            "enum": [
+                              "/",
+                              "/public",
+                              "/web"
+                            ]
+                          },
+                          "htmlFirst": {
+                            "type": "boolean"
+                          },
+                          "frontController": {
+                            "type": "boolean"
+                          },
+                          "php": {
+                            "type": "string",
+                            "enum": [
+                              "8.3",
+                              "8.4",
+                              "8.5"
+                            ]
+                          },
+                          "memoryMb": {
+                            "type": "integer",
+                            "minimum": 16,
+                            "maximum": 4096
+                          },
+                          "uploadMb": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 512
+                          },
+                          "executionSeconds": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 600
+                          },
+                          "opcache": {
+                            "type": "boolean"
+                          },
+                          "opcacheMb": {
+                            "type": "integer",
+                            "minimum": 32,
+                            "maximum": 256
+                          },
+                          "issuer": {
+                            "type": "string",
+                            "enum": [
+                              "public",
+                              "internal"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "root",
+                          "htmlFirst",
+                          "frontController",
+                          "php",
+                          "memoryMb",
+                          "uploadMb",
+                          "executionSeconds",
+                          "opcache",
+                          "opcacheMb",
+                          "issuer"
+                        ],
+                        "additionalProperties": false,
+                        "nullable": true
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "site",
+                      "revision"
                     ],
                     "additionalProperties": false
                   }
@@ -7003,14 +7111,15 @@
                   "services": {
                     "type": "array",
                     "uniqueItems": true,
-                    "maxItems": 4,
+                    "maxItems": 5,
                     "items": {
                       "type": "string",
                       "enum": [
                         "mysql",
                         "mariadb",
                         "postgres",
-                        "redis"
+                        "redis",
+                        "memcached"
                       ]
                     }
                   }
@@ -7086,7 +7195,8 @@
                       "mysql",
                       "redis",
                       "mariadb",
-                      "postgres"
+                      "postgres",
+                      "memcached"
                     ]
                   }
                 },
@@ -13567,6 +13677,353 @@
           }
         }
       }
+    },
+    "/cron": {
+      "get": {
+        "operationId": "listCronJobs",
+        "summary": "List scheduled jobs and recent runs",
+        "description": "Owner only. Returns up to 20 runs per job with Unix start times. Domains lists sites eligible for TLS checks.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                          },
+                          "site": {
+                            "type": "string"
+                          },
+                          "task": {
+                            "type": "string",
+                            "enum": [
+                              "backup",
+                              "integrity",
+                              "tls"
+                            ]
+                          },
+                          "schedule": {
+                            "type": "string",
+                            "minLength": 9,
+                            "maxLength": 128,
+                            "example": "*/15 * * * 1-5"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9223372036854775807
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "site",
+                          "task",
+                          "schedule",
+                          "enabled",
+                          "revision"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "job": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                          },
+                          "started": {
+                            "type": "integer"
+                          },
+                          "manual": {
+                            "type": "boolean"
+                          },
+                          "result": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "failed",
+                              "running",
+                              "interrupted",
+                              "baseline",
+                              "changed",
+                              "disabled",
+                              "soon"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "job",
+                          "started",
+                          "manual",
+                          "result"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "domains": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "jobs",
+                    "history",
+                    "domains"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "manageCronJob",
+        "summary": "Manage UTC jobs for a local site",
+        "description": "Owner only. Up to 128 jobs. Five numeric fields support ranges, steps and lists. New schedules start next minute while the agent runs. Manual runs work while paused. Backup uses local snapshots. Integrity requires a file baseline. TLS probes the assigned domain. No shell commands.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{32}$"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "result": {
+                          "type": "string",
+                          "enum": [
+                            "ok",
+                            "failed",
+                            "running",
+                            "interrupted",
+                            "baseline",
+                            "changed",
+                            "disabled",
+                            "soon"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "result"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, insufficient permission or operation failed"
+          },
+          "401": {
+            "description": "A valid session token is required"
+          },
+          "403": {
+            "description": "Unexpected host or origin"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "422": {
+            "description": "Invalid JSON structure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "create"
+                        ]
+                      },
+                      "site": {
+                        "type": "string"
+                      },
+                      "task": {
+                        "type": "string",
+                        "enum": [
+                          "backup",
+                          "integrity",
+                          "tls"
+                        ]
+                      },
+                      "schedule": {
+                        "type": "string",
+                        "minLength": 9,
+                        "maxLength": 128,
+                        "example": "*/15 * * * 1-5"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "site",
+                      "task",
+                      "schedule"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "edit"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{32}$"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9223372036854775807
+                      },
+                      "schedule": {
+                        "type": "string",
+                        "minLength": 9,
+                        "maxLength": 128,
+                        "example": "*/15 * * * 1-5"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id",
+                      "revision",
+                      "schedule",
+                      "enabled"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "remove"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{32}$"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9223372036854775807
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id",
+                      "revision"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "run"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{32}$"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9223372036854775807
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "id",
+                      "revision"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -13688,14 +14145,15 @@
           "services": {
             "type": "array",
             "uniqueItems": true,
-            "maxItems": 4,
+            "maxItems": 5,
             "items": {
               "type": "string",
               "enum": [
                 "mysql",
                 "mariadb",
                 "postgres",
-                "redis"
+                "redis",
+                "memcached"
               ]
             }
           },
@@ -14380,6 +14838,22 @@
           },
           "autostart": {
             "type": "boolean"
+          },
+          "opcache": {
+            "type": "boolean",
+            "default": false
+          },
+          "opcacheMb": {
+            "type": "integer",
+            "minimum": 32,
+            "maximum": 256,
+            "default": 64
+          },
+          "executionSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600,
+            "default": 30
           }
         }
       },
@@ -15375,6 +15849,112 @@
           "task",
           "state",
           "time"
+        ],
+        "additionalProperties": false
+      },
+      "VirtualHost": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "enum": [
+              "/",
+              "/public",
+              "/web"
+            ]
+          },
+          "htmlFirst": {
+            "type": "boolean"
+          },
+          "frontController": {
+            "type": "boolean"
+          },
+          "php": {
+            "type": "string",
+            "enum": [
+              "8.3",
+              "8.4",
+              "8.5"
+            ]
+          },
+          "memoryMb": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 4096
+          },
+          "uploadMb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512
+          },
+          "executionSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600
+          },
+          "opcache": {
+            "type": "boolean"
+          },
+          "opcacheMb": {
+            "type": "integer",
+            "minimum": 32,
+            "maximum": 256
+          },
+          "issuer": {
+            "type": "string",
+            "enum": [
+              "public",
+              "internal"
+            ]
+          }
+        },
+        "required": [
+          "root",
+          "htmlFirst",
+          "frontController",
+          "php",
+          "memoryMb",
+          "uploadMb",
+          "executionSeconds",
+          "opcache",
+          "opcacheMb",
+          "issuer"
+        ],
+        "additionalProperties": false
+      },
+      "ConfiguredDomain": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "format": "ipv4"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1024,
+            "maximum": 65535
+          },
+          "key": {
+            "type": "string",
+            "description": "OpenSSH Ed25519 public key without comments."
+          },
+          "vhost": {
+            "$ref": "#/components/schemas/VirtualHost"
+          }
+        },
+        "required": [
+          "site",
+          "domain",
+          "address",
+          "port",
+          "key"
         ],
         "additionalProperties": false
       }

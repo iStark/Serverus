@@ -1,8 +1,14 @@
-# Serverus Local 0.21.0
+# Serverus Local 0.22.0
 
 Run PHP, Nginx, Apache or Node.js locally, publish a static site, update it from the browser or CLI, and give an AI assistant access to one project over MCP. The executable includes SQLite, a responsive web panel and seven languages. It runs under your OS account and binds to IPv4 loopback.
 
 Open **All sections** in the owner panel to search for tools with Ctrl+K or Cmd+K. The [hosting checklist](BRAINY-COVERAGE.md) maps 73 reference tasks to the current controls and remaining gaps. See the [REST API](openapi.json) for the local owner endpoints.
+
+## New in 0.22.0
+
+- **Development environments** now support OPcache and execution time limits per PHP workspace. Choose Memcached when creating a project.
+- **Domains, SFTP and FTPS** includes a virtual host editor for each Linux deployment. Review settings before applying the deployment.
+- **Server diagnostics** includes an owner-only CRON scheduler. Search for CRON in **All sections**.
 
 ## Graphical installer
 
@@ -10,9 +16,9 @@ Choose a build for your computer. Each wizard includes the panel and opens local
 
 | System | Installer | Open |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
-| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
-| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
+| Windows x64 | [EXE](https://raw.githubusercontent.com/iStark/Serverus/v0.22.0/releases/Serverus-Setup-Windows-x64.exe) | Serverus-Setup-Windows-x64.exe |
+| macOS | [Apple Silicon](https://raw.githubusercontent.com/iStark/Serverus/v0.22.0/releases/Serverus-Setup-macOS-arm64.zip) · [Intel](https://raw.githubusercontent.com/iStark/Serverus/v0.22.0/releases/Serverus-Setup-macOS-x64.zip) | Unzip and open Serverus Setup.app |
+| Linux desktop | [x64](https://raw.githubusercontent.com/iStark/Serverus/v0.22.0/releases/Serverus-Setup-Linux-x64.tar.gz) · [ARM64](https://raw.githubusercontent.com/iStark/Serverus/v0.22.0/releases/Serverus-Setup-Linux-arm64.tar.gz) | Extract and run ServerusSetup |
 
 Preview builds lack a publisher signature and Apple notarization. Your OS may block a download. Linux ARM64 and both macOS builds still need testing on target hardware. Review the [SHA-256 checksums](releases/SHA256SUMS.txt) before running downloaded files.
 
@@ -21,20 +27,20 @@ Preview builds lack a publisher signature and Apple notarization. Your OS may bl
 **Windows x64, PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/install.ps1 | iex
+irm https://raw.githubusercontent.com/iStark/Serverus/v0.22.0/releases/install.ps1 | iex
 ```
 
 **Linux or macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.22.0/releases/install.sh | sh
 ```
 
 Inspect the [PowerShell](releases/install.ps1) or [shell](releases/install.sh) script first. These commands execute code from this repository. Each script selects a build, verifies the archive against the embedded SHA-256 digest and runs `serverus install`. Unix hosts need curl, tar, gzip and sha256sum or shasum. No package manager, Docker daemon or root account is needed for the panel.
 
 The command prints the installed path and launch command. It leaves shell profiles and PATH unchanged. On Windows, run `& "$env:LOCALAPPDATA\Programs\Serverus\serverus.exe" desktop`. On Linux and macOS, use `~/.local/bin/serverus desktop` or `~/.local/bin/serverus serve --no-open` on a headless server. Forward port 8787 through SSH to use a remote panel. Keep its private login URL to yourself.
 
-For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.21.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
+For a Linux node with an active systemd user session, use `curl -fsSL https://raw.githubusercontent.com/iStark/Serverus/v0.22.0/releases/install.sh | sh -s -- --agent` to install and start the user service. Link the node separately from **Nodes**.
 
 ### Installation options
 
@@ -105,7 +111,7 @@ Create a project with an installed PHP version, or let Windows fetch the pinned 
 serverus create shop --php 8.4 --nginx --mysql --redis
 ```
 
-The web server and PHP run natively by default. Databases and Redis require a running local Docker engine. Omit the service flags for a native site without Docker. Add `--docker` to put the web stack in containers as well. If the panel is closed, this command starts it in the foreground. With a running panel, the command uses its owner session.
+The web server and PHP run natively by default. Databases, Redis and Memcached require a running local Docker engine. Omit the service flags for a native site without Docker. Add `--docker` to put the web stack in containers as well. If the panel is closed, this command starts it in the foreground. With a running panel, the command uses its owner session.
 
 Open the HTTP URL or the HTTPS URL such as `https://shop.localhost:49152/`. The high port and self-signed certificate change after restart. Serverus leaves the OS trust store unchanged. A browser can show a certificate warning. Use the certificate button to save the public PEM for a local client.
 
@@ -127,11 +133,37 @@ serverus runtime stop shop
 serverus runtime start shop
 ```
 
-Save the settings file as UTF-8. Edit `php`, `engine`, `extensions`, `memoryMb`, `uploadMb`, `displayErrors` and `autostart` using the settings button or JSON. The editor checks the revision before saving, retains one previous configuration and tries a replacement before switching a running site. Stop a project with databases before changing its engine. The journal keeps up to 32 KiB of process output and HTTPS request events in memory. The UI refreshes it every two seconds. The HTTPS gateway buffers up to 32 MiB per request and 64 MiB per response. Use HTTP for larger development transfers.
+Save the settings file as UTF-8. Edit `php`, `engine`, `extensions`, `memoryMb`, `uploadMb`, `executionSeconds`, `opcache`, `opcacheMb`, `displayErrors` and `autostart` using the settings button or JSON. The editor checks the revision before saving, retains one previous configuration and tries a replacement before switching a running site. Stop a project with databases before changing its engine. The journal keeps up to 32 KiB of process output and HTTPS request events in memory. The UI refreshes it every two seconds. The HTTPS gateway buffers up to 32 MiB per request and 64 MiB per response. Use HTTP for larger development transfers.
 
 The PHP selector supports 8.3, 8.4 and 8.5. Override detection with `SERVERUS_PHP_83`, `SERVERUS_PHP_84`, `SERVERUS_PHP_85` or set `SERVERUS_NODE` to an absolute executable path. Native PHP checks that the requested extensions load successfully. Container PHP can use modules present in its image. Docker reuses local images by tag.
 
-Choose service flags at creation. Use `--mysql`, `--mariadb`, `--postgres` and `--redis`. The site process receives the private connection file path in `SERVERUS_SERVICES`. Use each record's `address` on the host or `internal` on the Docker network. Keep `services.json` private. Stopping a project stops its managed services but retains containers, networks and volumes. Archive keeps these resources too. Back up the data separately.
+For a local PHP site with both caches, start the Docker engine and run the following command.
+
+```sh
+serverus create cachelab --php 8.4 --nginx --opcache --opcache-mb 64 --execution-seconds 45 --memcached
+```
+
+[OPcache](https://www.php.net/manual/en/opcache.configuration.php) is off by default for local workspaces. When enabled, Serverus requests 32–256 MiB and checks file timestamps on each request. Restart the workspace after rapid edits that preserve timestamps. Native PHP must provide [the extension](https://www.php.net/manual/en/opcache.installation.php). Use 1–600 seconds for PHP execution time. MCP runtime creation accepts `opcache`, `opcache_mb`, `execution_seconds` and `services` with `--allow-runtime`.
+
+Choose service flags at creation. Use `--mysql`, `--mariadb`, `--postgres`, `--redis` and `--memcached`. The site process receives the private connection file path in `SERVERUS_SERVICES`. Use each record's `address` on the host or `internal` on the Docker network. Keep `services.json` private. Stopping a project stops its managed services but retains containers, networks and volumes. Archive keeps these resources too. Back up the data separately.
+
+[Memcached](https://docs.memcached.org/serverguide/configuring/) is an ephemeral TCP cache with 64 MiB for items, UDP disabled and no password. Only use it on a trusted development machine. Other local users may reach the published port. Read its dynamic loopback address from the private file or use `memcached:11211` in the workspace network. Stopping the container clears the cache. Use a client library in your application. This option does not install a PHP client extension.
+
+### Virtual hosts and automatic HTTPS
+
+Open a domain and choose **Virtual host**. The document root is relative to the SFTP user's `public` directory. Choose `/`, `/public` or `/web`, upload files to that directory, select index priority and decide whether missing paths go to `index.php` or return 404. The editor generates Nginx and PHP-FPM settings including version, memory, upload size, execution time and OPcache. PHP memory is capped by the effective container ceiling. Leave headroom for FPM workers, temporary uploads and cache memory. Custom profiles disable per-directory PHP INI overrides. Reset the profile to return to the original deployment template.
+
+Choose Let's Encrypt for a public domain with DNS and ports 80 and 443 ready, or the [Caddy internal issuer](https://caddyserver.com/docs/caddyfile/directives/tls) for a private environment. Distribute only the public CA certificate to trusted clients. The origin checker also needs that trust chain. Review and apply the new deployment digest on Linux. Caddy handles issuance and renewal while the edge is running. Preserve its data volume. A saved profile or a scheduled TLS check alone does not issue a certificate.
+
+### Scheduled tasks
+
+Open **Server diagnostics** and select **New job**. Use five numeric UTC fields for minute, hour, day of month, month and day of week. Ranges, lists and steps are supported. Sunday is 0 or 7. When both day fields are restricted, either can match. For example, `0 3 * * 1-5` runs at 03:00 UTC on weekdays.
+
+- Local backups share the seven-copy retention pool with other static site backups. Enable snapshots first.
+- Integrity checks compare the local static site to its saved reference checksums. Create the baseline in the site's file integrity controls.
+- TLS checks inspect a linked domain's origin using OpenSSL. They preserve the independent daily check setting.
+
+Jobs begin on the next matching minute while the agent runs. Missed minutes are skipped. The owner can edit a schedule, pause it, run a test while paused, inspect the last 20 runs or delete it. A profile holds up to 128 jobs. Site reassignment removes its jobs and history. Scheduled actions do not run user-supplied shell commands or back up live SFTP volumes.
 
 ### Add a runtime preset
 

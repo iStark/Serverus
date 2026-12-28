@@ -18,6 +18,8 @@ window.serverusHosting = ({
 }) => {
   let data,
     domains = [],
+    vhostRevisions = {},
+    vhostDefaults,
     certificates = {}
   const bundles = new WeakMap()
   const home = () => overview().projects
@@ -541,8 +543,9 @@ window.serverusHosting = ({
             row(
               'globe',
               d.domain,
-              `${d.site} · A ${d.address} · SFTP ${d.port}`,
-              btn('hc-check', L.checkDns, 'refresh-cw', '', d.site) +
+              `${d.site} · A ${d.address} · SFTP ${d.port} · PHP ${d.vhost?.php || '8.4'} · ${d.vhost?.issuer === 'internal' ? L.vhInternal : 'Let’s Encrypt'}`,
+              btn('hc-vhost', L.vhost, 'sliders-horizontal', '', d.site) +
+                btn('hc-check', L.checkDns, 'refresh-cw', '', d.site) +
                 small('hc-undomain', L.delete, 'trash-2', d.site),
             ),
           )
@@ -688,6 +691,41 @@ window.serverusHosting = ({
     }
     if (op.startsWith('t-')) return editTenant(op.slice(2), n)
     switch (op) {
+      case 'vhreset': {
+        if (!window.confirm(L.vhReset + ' · ' + n + '?')) return
+        await request('hosting', { action: 'configure', site: n, revision: vhostRevisions[n], vhost: null })
+        return done(L.planPending)
+      }
+      case 'vhost': {
+        const d = domains.find((d) => d.site === n)
+        const c = d.vhost || vhostDefaults
+        const select = (k, label, values) =>
+          `<label>${label}<select name="${k}">${values.map(([value, title]) => `<option value="${value}" ${value === c[k] ? 'selected' : ''}>${title || value}</option>`).join('')}</select></label>`
+        const number = (k, label, min, max) =>
+          input(k, label, `type="number" min="${min}" max="${max}" value="${Number(c[k])}"`)
+        const check = (k, label) =>
+          `<label class="check"><input type="checkbox" name="${k}" ${c[k] ? 'checked' : ''}>${label}</label>`
+        return form(
+          op,
+          esc(d.domain) + ' · ' + L.vhost,
+          `<input type="hidden" name="site" value="${esc(n)}">
+          <input type="hidden" name="revision" value="${esc(vhostRevisions[n])}">
+          <div class="rt-cols">${select('root', L.vhRoot, [['/'], ['/public'], ['/web']])}
+          ${select('php', 'PHP-FPM', [['8.3'], ['8.4'], ['8.5']])}</div>
+          ${check('htmlFirst', L.vhHtml)}${check('frontController', L.vhFront)}
+          <div class="rt-cols">
+          ${number('memoryMb', L.rtMemory, 16, 4096)}${number('uploadMb', L.rtUpload, 1, 512)}
+          ${number('executionSeconds', L.rtSeconds, 1, 600)}${number('opcacheMb', L.rtCacheMb, 32, 256)}</div>
+          ${check('opcache', 'OPcache')}
+          ${select('issuer', L.vhIssuer, [
+            ['public', 'Let’s Encrypt'],
+            ['internal', L.vhInternal],
+          ])}
+          ${note(L.vhHint)}
+          ${d.vhost ? btn('hc-vhreset', L.vhReset, 'refresh-cw', '', n) : ''}`,
+          L.save,
+        )
+      }
       case 'tls': {
         const d = domains.find((d) => d.site === n),
           info = certificates[n]
@@ -1023,6 +1061,23 @@ window.serverusHosting = ({
       )
     }
     if (action.startsWith('t-')) return saveTenant(action.slice(2), v)
+    if (action === 'vhost') {
+      const { site, revision, root, php, issuer } = v
+      const vhost = {
+        root,
+        php,
+        issuer,
+        htmlFirst: !!v.htmlFirst,
+        frontController: !!v.frontController,
+        opcache: !!v.opcache,
+        opcacheMb: Number(v.opcacheMb),
+        executionSeconds: Number(v.executionSeconds),
+        memoryMb: Number(v.memoryMb),
+        uploadMb: Number(v.uploadMb),
+      }
+      await request('hosting', { action: 'configure', site, revision, vhost })
+      return done(L.planPending)
+    }
     if (action === 'tls') {
       const info = await request('tls', { action: 'check', site: v.site, daily: !!v.daily })
       return done(tlsLabel(info))
@@ -1128,6 +1183,8 @@ window.serverusHosting = ({
       ft = await request('ftps').catch((e) => ({ error: e.message }))
       const result = await request('hosting')
       domains = result.domains
+      vhostRevisions = result.revisions
+      vhostDefaults = result.defaults
       certificates = result.tls || {}
     }
     if (['addresses', 'isolation', 'hosting'].includes(page)) tenant = await request('tenancy')

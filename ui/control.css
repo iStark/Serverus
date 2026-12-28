@@ -753,11 +753,11 @@ dialog:has(#mx-sha, #mx-job, #mx-plan, #biz-m-quota) .buttons {
 @media (max-width: 600px) {
   #biz-m-assign .mx-pair,
   .mx-panel .host-row,
-  dialog:has([data-action^="hc-mx-"]) .host-row {
+  dialog:has([data-action^='hc-mx-']) .host-row {
     grid-template-columns: minmax(0, 1fr);
   }
   .mx-panel .host-row .tools,
-  dialog:has([data-action^="hc-mx-"]) .tools {
+  dialog:has([data-action^='hc-mx-']) .tools {
     justify-content: flex-start;
     flex-wrap: wrap;
     max-width: 100%;
@@ -982,6 +982,122 @@ dialog:has(#mx-sha, #mx-job, #mx-plan, #biz-m-quota) .buttons {
   }
   .report-dates small:nth-child(2) {
     display: none;
+  }
+}
+dialog:has(#hc-vhost, #rt-form, #env-form) {
+  width: min(680px, calc(100% - 28px));
+}
+#hc-vhost label,
+#rt-tuning label,
+#env-form .rt-cols label,
+#rt-form .rt-cols label {
+  margin: 8px 0;
+}
+#hc-vhost > label:not(.check) {
+  margin: 16px 0;
+}
+#hc-vhost > label.check {
+  margin: 12px 0;
+}
+#hc-vhost input:not([type='checkbox']),
+#hc-vhost select,
+#rt-tuning input:not([type='checkbox']) {
+  padding: 9px 12px;
+}
+#hc-vhost p {
+  margin: 10px 0;
+}
+.host-row:has([data-action='hc-vhost']) .tools {
+  gap: 6px;
+}
+@media (max-width: 680px) {
+  .host-row:has([data-action='hc-vhost']) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .host-row:has([data-action='hc-vhost']) .tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    max-width: 100%;
+    width: 100%;
+  }
+  .host-row:has([data-action='hc-vhost']) .badge {
+    display: none;
+  }
+}
+.cron-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cron-panel .box-title,
+.cron-job,
+.cron-job .buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cron-panel .box-title,
+.cron-job {
+  justify-content: space-between;
+}
+.cron-panel .btn,
+#hc-vhost .btn {
+  white-space: normal;
+  height: auto;
+  min-height: 36px;
+}
+.cron-job {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  line-height: 1.65;
+}
+.cron-job .buttons {
+  margin: 0;
+  gap: 6px;
+}
+.cron-job small,
+.cron-panel p {
+  color: var(--muted);
+}
+.cron-job code,
+#ctl-cron input {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+#hc-vhost .rt-cols,
+#rt-tuning .rt-cols {
+  align-items: end;
+}
+#hc-vhost label,
+#ctl-cron label,
+#rt-tuning label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 500px) {
+  #hc-vhost .rt-cols,
+  #rt-tuning .rt-cols,
+  #env-form .rt-cols,
+  #rt-form .rt-cols,
+  #env-form .rt-checks:has([name='opcache']),
+  #rt-form .rt-checks:has([name='opcache']) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rt-checks .check {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+  .rt-checks .check input[type='checkbox'] {
+    flex-shrink: 0;
+  }
+  .cron-job .buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .cron-panel .box-title h2 {
+    width: 100%;
   }
 }
 .report-heading .buttons {

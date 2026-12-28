@@ -19,6 +19,7 @@ window.serverusControl = ({
   let links = [],
     seconds = 60,
     extras = [],
+    cron,
     system = null,
     selected = '',
     rules = null,
@@ -64,6 +65,7 @@ window.serverusControl = ({
       links = data.links
       seconds = data.interval
     }
+    if (page === 'host') cron = await request('cron')
     if (page === 'host' || page === 'sections') system = monitored() ? await request('host') : null
     if (page === 'zones') {
       drafts = (await request('zones')).zones
@@ -98,12 +100,13 @@ window.serverusControl = ({
            .filter(canSee)
            .map((k) => tile(k, pages[k][1]))
            .join('') +
+           (label === L.hostTools ? tile('cron', 'CRON · ' + L.timers, 'ctl-host', 'cron') : '') +
            (label === L.hostTools && monitored()
              ? [
                  ['process', L.processes, 'processes'],
                  ['network', L.connections, 'network'],
                  ['queue', L.mailQueue, 'mail'],
-                 ['cron', L.timers, 'timers'],
+
                  ['firewall', L.firewall, 'firewall'],
                ]
                  .filter(
@@ -368,8 +371,83 @@ window.serverusControl = ({
     ['data', L.dataGroup, 'databases', ['mysql', 'smart']],
   ]
   const capabilities = (id) => categories.find(([key]) => key === id)?.[3] || []
+  const tasks = { backup: L.cronBackup, integrity: L.integrity, tls: L.tlsCheck }
+  const outcomes = {
+    ok: L.mxDone,
+    failed: L.failed,
+    soon: L.tlsSoon,
+    changed: L.cronChanged,
+    baseline: L.cronBaseline,
+    disabled: L.moduleOff,
+    running: L.running,
+    interrupted: L.cronInterrupted,
+  }
+  function cronCard() {
+    const entries = cron.jobs
+      .map((j) => {
+        const last = cron.history.find((h) => h.job === j.id)
+        return `<article class="cron-job"><div><b>${esc(j.site)} · ${tasks[j.task]}</b>
+      <div><code>${esc(j.schedule)}</code> UTC · ${j.enabled ? L.active : L.stopped}</div>
+      ${last ? `<small>${esc(when(last.started))} · ${esc(outcomes[last.result])}</small>` : ''}</div>
+      <div class="buttons">${btn('ctl-cron-run', L.consoleRun, 'play', '', j.id)}
+      ${btn('ctl-cron-toggle', j.enabled ? L.disableNow : L.enableNow, null, '', j.id)}
+      ${btn('ctl-cron-edit', L.settings, 'sliders-horizontal', '', j.id)}
+      ${btn('ctl-cron-history', L.cronHistory, 'history', '', j.id)}
+      ${btn('ctl-cron-remove', L.delete, 'trash-2', '', j.id)}</div></article>`
+      })
+      .join('')
+    return `<section class="box cron-panel" id="diag-cron">
+      <div class="box-title"><h2>CRON · ${L.timers}</h2>${overview().projects.length ? btn('ctl-cron-create', L.cronNew, 'plus', 'primary') : btn('go', L.createSite, 'plus', '', 'sites')}</div>
+      <p>${L.cronHint}</p>${entries}</section>`
+  }
+  async function cronAction(op, id) {
+    const job = cron.jobs.find((j) => j.id === id)
+    const title = job ? esc(job.site) + ' · ' + tasks[job.task] : L.cronNew
+    if (op === 'history') {
+      const rows = cron.history
+        .filter((h) => h.job === id)
+        .map(
+          (h) =>
+            `<div class="ctl-unit"><span>${esc(when(h.started))} · ${h.manual ? L.consoleRun : 'CRON'}</span><b>${esc(outcomes[h.result])}</b></div>`,
+        )
+        .join('')
+      return show(title, `<h3>${L.cronHistory}</h3>${rows || '—'}`)
+    }
+    if (op === 'create' || op === 'edit') {
+      const options = overview()
+        .projects.map((p) => `<option value="${esc(p.name)}">${esc(p.name)}</option>`)
+        .join('')
+      const kinds = Object.entries(tasks)
+        .filter(([k]) => k !== 'tls' || cron.domains.length)
+        .map(([k, t]) => `<option value="${k}">${t}</option>`)
+        .join('')
+      return show(
+        title,
+        `<form id="ctl-cron" data-id="${esc(job?.id || '')}" data-revision="${job?.revision || 0}">
+        ${
+          job
+            ? ''
+            : `<label>${L.localSite}<select name="site">${options}</select></label>
+        <label>${L.timers}<select name="task">${kinds}</select></label>`
+        }
+        <label>${L.schedule} · UTC<input required maxlength="128" name="schedule" autocomplete="off" value="${esc(job?.schedule || '0 3 * * *')}"></label>
+        <p>${esc(L.cronFields).replace('*/15 * * * *', '<code>*/15 * * * *</code>')}</p><p>${L.cronHint}</p>
+        ${job ? toggle('enabled', L.active, job.enabled) : ''}
+        ${controls(L.save)}</form>`,
+      )
+    }
+    if (op === 'remove' && !confirm(L.delete + ' · ' + job.site + ' · ' + tasks[job.task] + '?')) return
+    const base = { id, revision: job.revision }
+    const result = await request(
+      'cron',
+      op === 'toggle'
+        ? { ...base, action: 'edit', schedule: job.schedule, enabled: !job.enabled }
+        : { ...base, action: op },
+    )
+    await done(result.result ? outcomes[result.result] : L.savedConfig)
+  }
   function host() {
-    if (!system) return btn('go', L.enableNow + ' · ' + L.monitor, 'activity', '', 'catalog')
+    if (!system) return cronCard() + btn('go', L.enableNow + ' · ' + L.monitor, 'activity', '', 'catalog')
     const s = system
     const uptime =
       s.uptime == null
@@ -407,6 +485,7 @@ window.serverusControl = ({
         <div class="diag-stats">${stat(L.diagLoad, s.load.map((n) => n.toFixed(2)).join(' / '))}${uptime ? stat(L.uptime, uptime) : ''}${stat(L.processes, s.count)}</div>
       </section>
       ${cards ? `<div class="diag-cards">${cards}</div>` : ''}
+      ${cronCard()}
       ${units ? `<section class="box"><h2>systemd</h2>${units}</section>` : ''}
       ${s.interfaces?.length ? `<section class="box"><h2>${L.traffic}</h2>${s.interfaces.map((i) => `<div class="ctl-unit"><b>${esc(i.name)}</b><span>↓ ${size(i.received)} · ↑ ${size(i.transmitted)}</span>${i.rx == null ? '' : `<span>↓ ${size(i.rx)}/s · ↑ ${size(i.tx)}/s</span>`}</div>`).join('')}</section>` : ''}
       <section id="diag-processes" class="box"><h2>${L.processes} · ${s.count}</h2><div class="ctl-process"><b>PID</b><b>${L.processes}</b><b>CPU</b><b>RAM</b>
@@ -415,6 +494,7 @@ window.serverusControl = ({
     </div>`
   }
   async function action(a, n) {
+    if (a.startsWith('cron-')) return cronAction(a.slice(5), n)
     if (a === 'shortcut') {
       await act('go', 'web')
       if (rules && $('#site-report')) return action(n, '')
@@ -616,6 +696,18 @@ window.serverusControl = ({
   async function submit(form) {
     const d = new FormData(form),
       v = (k) => d.get(k)?.trim() || ''
+    if (form.id === 'ctl-cron') {
+      const { id, revision } = form.dataset
+      const schedule = v('schedule')
+      if (v('task') === 'tls' && !cron.domains.includes(v('site'))) throw Error(L.cronTarget)
+      await request(
+        'cron',
+        id
+          ? { action: 'edit', id, revision: Number(revision), schedule, enabled: d.has('enabled') }
+          : { action: 'create', site: v('site'), task: v('task'), schedule },
+      )
+      return done(L.savedConfig)
+    }
     if (form.id === 'ctl-command') {
       const line = v('line'),
         box = $('#console-out'),

@@ -25,6 +25,7 @@ window.serverusRuntime = ({
     mariadb: 'MariaDB',
     postgres: 'PostgreSQL',
     redis: 'Redis',
+    memcached: 'Memcached',
   }
   const check = (name, text, on, value = 'on') =>
     `<label class="check"><input type="checkbox" name="${name}" value="${esc(value)}" ${on ? 'checked' : ''}>${esc(text)}</label>`
@@ -37,8 +38,10 @@ window.serverusRuntime = ({
     .join('')}</div>
   <div class="rt-cols"><label>${L.rtMemory}<input required name="memory" type="number" min="16" max="4096" value="${Number(c.memoryMb ?? 128)}"></label>
   <label>${L.rtUpload}<input required name="upload" type="number" min="1" max="512" value="${Number(c.uploadMb ?? 16)}"></label></div>
-  ${check('displayErrors', L.rtErrors, c.displayErrors)}</details>
-  ${create ? `<details><summary>${L.rtServices}</summary><div class="rt-checks">${['mysql', 'mariadb', 'postgres', 'redis'].map((e) => check('services', labels[e], c.services?.includes(e), e)).join('')}</div></details>` : ''}
+  <div class="rt-cols"><label>${L.rtSeconds}<input required name="executionSeconds" type="number" min="1" max="600" value="${Number(c.executionSeconds ?? 30)}"></label>
+  <label>${L.rtCacheMb}<input required name="opcacheMb" type="number" min="32" max="256" value="${Number(c.opcacheMb ?? 64)}"></label></div>
+  <div class="rt-checks">${check('opcache', 'OPcache', c.opcache)}${check('displayErrors', L.rtErrors, c.displayErrors)}</div></details>
+  ${create ? `<details><summary>${L.rtServices}</summary><div class="rt-checks">${['mysql', 'mariadb', 'postgres', 'redis', 'memcached'].map((e) => check('services', labels[e], c.services?.includes(e), e)).join('')}</div><small>${L.rtCacheHelp}</small></details>` : ''}
   ${check('autostart', L.rtAuto, c.autostart)}`
   }
   function toggle(php) {
@@ -57,6 +60,9 @@ window.serverusRuntime = ({
       extensions: d.getAll('extensions'),
       memoryMb: Number(d.get('memory') || 128),
       uploadMb: Number(d.get('upload') || 16),
+      opcache: d.has('opcache'),
+      opcacheMb: Number(d.get('opcacheMb') || 64),
+      executionSeconds: Number(d.get('executionSeconds') || 30),
       displayErrors: d.has('displayErrors'),
       autostart: d.has('autostart'),
     }
@@ -152,6 +158,7 @@ window.serverusRuntime = ({
   function detail(r) {
     return [
       r.config?.php,
+      r.config?.opcache ? 'OPcache' : '',
       r.config?.engine === 'docker' ? 'Docker' : '',
       ...(r.services || []).map((id) => labels[id]),
       r.config?.autostart ? L.rtAuto : '',

@@ -19,7 +19,7 @@ function seed() {
       action: i === 0 ? 'update' : 'create',
     })),
     os: 'windows',
-    version: '0.21.0',
+    version: '0.22.0',
     scope: null,
     containers: [
       {
@@ -63,7 +63,7 @@ function simulate(path, body) {
   const [area, name, action] = path.split('/')
   const save = () => localStorage.setItem(demoKey, JSON.stringify(db))
   db.modules ??= { docker: true, sharing: true, mcp: true }
-  db.version = '0.21.0'
+  db.version = '0.22.0'
   db.modules.environments ??= true
   db.dev ??= [{ name: 'studio-dev', runtime: 'nginx-php', running: true }]
 
@@ -206,6 +206,58 @@ function simulate(path, body) {
     }
     save()
     return action === 'grant' ? { token: 'demo-zone-key' } : { ok: true }
+  }
+  if (area === 'cron') {
+    if (scope) throw Error(L.ownerOnly)
+    const domains = (db.domains || [{ site: 'studio' }]).map((d) => d.site)
+    const state = (db.cron ??= { jobs: [], history: [] })
+    state.jobs = state.jobs.filter(
+      (j) => db.projects.some((p) => p.name === j.site) && (j.task !== 'tls' || domains.includes(j.site)),
+    )
+    const { action, id, revision, schedule, site, task } = body || {}
+    const job = state.jobs.find((j) => j.id === id)
+    if (action && action !== 'create' && (!job || job.revision !== revision)) throw Error(L.staleRevision)
+    if (['create', 'edit'].includes(action)) {
+      const fields = schedule.split(/\s+/)
+      if (
+        fields.length !== 5 ||
+        fields.some((s, i) =>
+          s.split(',').some((part) => {
+            const m = part.match(/^(\*|[0-9]{1,2})(?:-([0-9]{1,2}))?(?:\/([0-9]{1,2}))?$/)
+            if (!m) return true
+            const min = [0, 0, 1, 1, 0][i],
+              max = [59, 23, 31, 12, 7][i],
+              star = m[1] === '*'
+            return (
+              (star && !!m[2]) ||
+              (!star && (+m[1] < min || +m[1] > max)) ||
+              (m[2] && (+m[2] < +m[1] || +m[2] > max)) ||
+              (m[3] && ((!star && !m[2]) || +m[3] < 1 || +m[3] > max - min + 1))
+            )
+          }),
+        )
+      )
+        throw Error(L.cronInvalid)
+    }
+    if (action === 'create') {
+      if (
+        !['backup', 'tls', 'integrity'].includes(task) ||
+        state.jobs.length >= 128 ||
+        (task === 'tls' && !domains.includes(site))
+      )
+        throw Error(L.cronTarget)
+      state.jobs.push({ id: String(Date.now()), site, task, schedule, revision: 1, enabled: true })
+    }
+    if (action === 'edit') Object.assign(job, { schedule, enabled: body.enabled, revision: revision + 1 })
+    if (action === 'run') {
+      state.history.unshift({ job: id, started: Math.floor(Date.now() / 1000), manual: true, result: 'ok' })
+      let count = 0
+      state.history = state.history.filter((h) => h.job !== id || ++count <= 20)
+    }
+    if (action === 'remove') state.jobs = state.jobs.filter((j) => j !== job)
+    state.history = state.history.filter((h) => state.jobs.some((j) => j.id === h.job))
+    save()
+    return action === 'run' ? { result: 'ok' } : { ...state, domains }
   }
   if (area === 'tls') {
     if (scope) throw Error(L.ownerOnly)
@@ -1407,7 +1459,12 @@ function simulate(path, body) {
     }
 
     if (area === 'hosting') {
-      if (op === 'add') {
+      if (op === 'configure') {
+        const d = db.domains.find((d) => d.site === item.site)
+        if (!d || item.revision !== String(resources.sequence)) throw Error(L.staleRevision)
+        d.vhost = item.vhost
+        resources.status = 'pending'
+      } else if (op === 'add') {
         const { domain, site, port, address } = item.entry
         if (db.domains.some((d) => d.domain === domain || d.port === port || d.site === site))
           throw Error(L.badDomain)
@@ -1485,7 +1542,23 @@ function simulate(path, body) {
       ? result
       : area === 'accounts'
         ? a
-        : { domains: db.domains, tls: Object.fromEntries(db.domains.map((d) => [d.site, d.tls])) }
+        : {
+            domains: db.domains,
+            revisions: Object.fromEntries(db.domains.map((d) => [d.site, String(resources.sequence)])),
+            defaults: {
+              root: '/',
+              php: '8.4',
+              memoryMb: 128,
+              uploadMb: 1,
+              executionSeconds: 30,
+              opcache: true,
+              opcacheMb: 64,
+              issuer: 'public',
+              htmlFirst: false,
+              frontController: true,
+            },
+            tls: Object.fromEntries(db.domains.map((d) => [d.site, d.tls])),
+          }
   }
   if (area === 'files') {
     if (scope && scope !== name) throw Error(L.projectDenied)
@@ -1678,7 +1751,7 @@ function simulate(path, body) {
       else site.running = body.command === 'start'
     }
     save()
-    return { sites: peer.sites, version: '0.21.0', os: 'Linux' }
+    return { sites: peer.sites, version: '0.22.0', os: 'Linux' }
   }
 
   if (area === 'runtime' && name === 'install') {
@@ -1719,7 +1792,7 @@ function simulate(path, body) {
         phpVersions: native.slice(0, 3),
         catalog: {
           native,
-          images: [...tools, 'mysql', 'mariadb', 'postgres', 'redis'].map((tool) => ({
+          images: [...tools, 'mysql', 'mariadb', 'postgres', 'redis', 'memcached'].map((tool) => ({
             tool,
             image: tool,
             ready: installed('docker', tool),
